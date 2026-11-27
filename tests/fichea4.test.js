@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { buildFicheA4Doc, buildGeneralA4Doc, fitItems } from '../src/fichea4.js';
 import { motsPour } from '../src/general.js';
 
 const require = createRequire(import.meta.url);
 const pdfmake = require('pdfmake');
-const f = new URL('../node_modules/@fontsource/literata/files/literata-latin-', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
+const f = fileURLToPath(new URL('../node_modules/@fontsource/literata/files/literata-latin-', import.meta.url));
 pdfmake.setLocalAccessPolicy?.(() => true);
 pdfmake.setUrlAccessPolicy?.(() => false);
 pdfmake.addFonts({
