@@ -5,7 +5,7 @@ import { SORTS, allThemes, hasTheme, searchBook, sortBooks, themesOf } from '../
 import { buildFixPrompt } from '../prompt.js';
 import { NOTICE_FIELDS } from '../notice.js';
 import { copyText } from '../download.js';
-import { isDesktopApp } from '../native.js';
+import { autoBackupSupported } from '../autobackup.js';
 import { esc, pluralize } from '../util.js';
 import { $, $$, changerTaille, currentIa, getPrefs, icons, setPrefs, toast } from '../ui.js';
 
@@ -35,30 +35,66 @@ const isOpen = (id) => openState[id] ?? false;
 
 /** Fenêtre de lecture : le contenu d'un chapitre (ou du résumé général) s'y affiche, par-dessus la page.
  *  Le contenu y est déplacé tel quel (ses boutons marchent comme dans la page), puis remis à sa place
- *  à la fermeture (« ✕ Fermer », touche Échap ou clic à côté). */
+ *  à la fermeture (« ✕ Fermer », touche Échap ou clic à côté).
+ *  Les flèches ‹ › (ou les touches ← →) passent à la fiche précédente / suivante du même livre. */
 function ouvrirLecture(view, details) {
-  const corps = details.querySelector(':scope > .fiche-corps');
-  if (!corps) return;
-  const tete = details.querySelector(':scope > .fiche-tete');
+  if (!details.querySelector(':scope > .fiche-corps')) return;
+  // Les fiches du livre, dans l'ordre de la page (résumé général compris).
+  const fiches = $$('details.fiche-partie', details.closest('.chapitre') || view)
+    .filter((d) => d.querySelector(':scope > .fiche-corps'));
   const dlg = document.createElement('dialog');
   dlg.className = 'lecture';
-  dlg.setAttribute('aria-label', tete.textContent.replace(/\s+/g, ' ').trim());
   dlg.innerHTML = `<header class="lecture-tete">
-      <div class="lecture-titre">${tete.innerHTML}</div>
       <div class="lecture-outils">
-        <button type="button" class="lecture-bouton" data-lecture="moins" title="Texte plus petit" aria-label="Texte plus petit">A−</button>
-        <button type="button" class="lecture-bouton lecture-plus" data-lecture="plus" title="Texte plus grand" aria-label="Texte plus grand">A+</button>
-        <button type="button" class="lecture-bouton lecture-fermer" data-lecture="fermer">✕ Fermer</button>
+        <div class="lecture-nav">
+          <button type="button" class="lecture-bouton lecture-fleche" data-lecture="prec" title="Fiche précédente" aria-label="Fiche précédente">‹</button>
+          <span class="lecture-pos" aria-live="polite"></span>
+          <button type="button" class="lecture-bouton lecture-fleche" data-lecture="suiv" title="Fiche suivante" aria-label="Fiche suivante">›</button>
+        </div>
+        <div class="lecture-reglages">
+          <button type="button" class="lecture-bouton" data-lecture="moins" title="Texte plus petit" aria-label="Texte plus petit">A−</button>
+          <button type="button" class="lecture-bouton lecture-plus" data-lecture="plus" title="Texte plus grand" aria-label="Texte plus grand">A+</button>
+          <button type="button" class="lecture-bouton lecture-fermer" data-lecture="fermer">✕ Fermer</button>
+        </div>
       </div>
+      <div class="lecture-titre"></div>
     </header>
     <div class="lecture-corps" tabindex="-1"></div>`;
-  dlg.querySelector('.lecture-titre .badge')?.remove();
-  dlg.querySelector('.lecture-corps').append(corps);
+  const zone = dlg.querySelector('.lecture-corps');
+  const titre = dlg.querySelector('.lecture-titre');
+  let actuel = null;
+  // Remet le contenu de la fiche affichée à sa place dans la page.
+  const rendre = () => {
+    const corps = zone.querySelector(':scope > .fiche-corps');
+    if (corps && actuel?.isConnected) actuel.append(corps);
+  };
+  const afficher = (d) => {
+    rendre();
+    actuel = d;
+    const tete = d.querySelector(':scope > .fiche-tete');
+    titre.innerHTML = tete.innerHTML;
+    titre.querySelector('.badge')?.remove();
+    dlg.setAttribute('aria-label', tete.textContent.replace(/\s+/g, ' ').trim());
+    zone.append(d.querySelector(':scope > .fiche-corps'));
+    zone.scrollTop = 0;
+    const i = fiches.indexOf(d);
+    const seule = fiches.length < 2;
+    dlg.querySelector('.lecture-nav').hidden = seule;
+    dlg.querySelector('[data-lecture="prec"]').disabled = i <= 0;
+    dlg.querySelector('[data-lecture="suiv"]').disabled = i < 0 || i >= fiches.length - 1;
+    dlg.querySelector('.lecture-pos').textContent = seule || i < 0 ? '' : `${i + 1} / ${fiches.length}`;
+  };
+  const aller = (pas) => {
+    const d = fiches[fiches.indexOf(actuel) + pas];
+    if (d?.isConnected) afficher(d);
+  };
+  afficher(details);
   view.append(dlg);
   // Remet le contenu à sa place dans la page, puis retire la fenêtre (une seule fois).
   const fermer = () => {
     if (!dlg.isConnected) return;
-    if (details.isConnected) details.append(corps);
+    rendre();
+    actuel?.scrollIntoView({ block: 'nearest' });
     if (dlg.open) dlg.close();
     dlg.remove();
   };
@@ -70,16 +106,23 @@ function ouvrirLecture(view, details) {
       const t = changerTaille({ crans: taille.dataset.lecture === 'plus' ? 1 : -1 });
       toast(`Taille du texte : ${t} %`, 'info', 1500);
     }
+    const fleche = e.target.closest('[data-lecture="prec"], [data-lecture="suiv"]');
+    if (fleche) aller(fleche.dataset.lecture === 'suiv' ? 1 : -1);
   });
   dlg.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       fermer();
     }
+    // ← → : fiche précédente / suivante (pas pendant une saisie).
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest('input, textarea, select, [contenteditable]')) {
+      e.preventDefault();
+      aller(e.key === 'ArrowRight' ? 1 : -1);
+    }
   });
   dlg.addEventListener('close', fermer);
   dlg.showModal();
-  dlg.querySelector('.lecture-corps').focus({ preventScroll: true });
+  zone.focus({ preventScroll: true });
 }
 
 export const FILTRES = { tous: 'Tous les livres', encours: 'En cours', termines: 'Terminés' };
@@ -352,7 +395,7 @@ export async function renderLivre(view, params) {
   const found = new Map();
   for (const b of sorted) {
     const r = searchBook(b, searchQuery);
-    if (r) found.set(b.id, r.hits);
+    if (r) found.set(b.id, r);
   }
   const shown = sorted.filter((b) =>
     found.has(b.id) &&
@@ -368,25 +411,34 @@ export async function renderLivre(view, params) {
       : '';
   };
   const hitsHtml = (b) => {
-    const hits = searchQuery ? found.get(b.id) || [] : [];
-    return hits.length
-      ? `<ul class="extraits">${hits.map((h) => `<li><a href="#/?ch=${esc(b.id)}${h.fi ? `&fi=${esc(h.fi)}` : ''}"><span class="ou">${esc(h.where)}</span>
-          ${esc(h.before)}<mark>${esc(h.match)}</mark>${esc(h.after)}</a></li>`).join('')}</ul>`
-      : '';
+    const r = searchQuery ? found.get(b.id) : null;
+    if (!r?.hits.length) return '';
+    const reste = r.total - r.hits.length;
+    return `<ul class="extraits">${r.hits.map((h) => `<li><a href="#/?ch=${esc(b.id)}${h.fi ? `&fi=${esc(h.fi)}` : ''}"><span class="ou">${esc(h.where)}</span>
+          ${h.parts.map((x) => (x.mark ? `<mark>${esc(x.text)}</mark>` : esc(x.text))).join('')}</a></li>`).join('')}${
+      reste > 0 ? `<li class="petit">Et ${pluralize(reste, 'autre passage', 'autres passages')} dans ce livre (ajoutez un mot pour préciser).</li>` : ''}</ul>`;
   };
   const week = 7 * 24 * 3600 * 1000;
-  // Logiciel Windows : la sauvegarde automatique (dans Téléchargements) compte comme une sauvegarde.
-  const lastSave = Math.max(prefs.lastExport || 0, isDesktopApp && prefs.autoBackup !== false ? prefs.lastAuto || 0 : 0);
+  // Logiciel Windows et appli Android : la sauvegarde automatique compte comme une sauvegarde.
+  // Elle n'écrit un fichier que quand les fiches changent : si elle marche, la dernière est toujours à jour,
+  // même vieille de plus d'une semaine.
+  const autoOn = autoBackupSupported() && prefs.autoBackup !== false && !!prefs.lastAuto;
+  const autoEnPanne = autoOn && !!prefs.autoError;
+  const lastSave = Math.max(prefs.lastExport || 0, autoOn ? prefs.lastAuto : 0);
+  const aJour = autoOn && !autoEnPanne;
   // « Plus tard » : le rappel se tait 3 jours.
-  const reminder = Date.now() - lastSave > week && Date.now() - (prefs.rappelPlusTard || 0) > 3 * 24 * 3600 * 1000;
+  const reminder = !aJour && (autoEnPanne || Date.now() - lastSave > week)
+    && Date.now() - (prefs.rappelPlusTard || 0) > 3 * 24 * 3600 * 1000;
+  const texteRappel = autoEnPanne ? 'La sauvegarde automatique n’a pas réussi la dernière fois.'
+    : lastSave ? 'Dernière sauvegarde il y a plus d’une semaine.' : 'Vos fiches ne sont pas encore sauvegardées.';
 
   view.innerHTML = `
-    ${reminder ? `<div class="bandeau rappel" role="status"><span>${lastSave ? 'Dernière sauvegarde il y a plus d’une semaine.' : 'Vos fiches ne sont pas encore sauvegardées.'}</span>
+    ${reminder ? `<div class="bandeau rappel" role="status"><span>${texteRappel}</span>
       <a class="btn" href="#/sauvegarde">Sauvegarder</a><button class="lien" type="button" data-action="plus-tard">Plus tard</button></div>` : ''}
     <section class="page sommaire"${books.some((b) => b.id === ch) ? ' hidden' : ''}>
       <h1>${esc(settings.titreLivre)}</h1>
       <div class="outils">
-        <input type="search" id="recherche" placeholder="Rechercher un livre, un mot, un thème…" value="${esc(searchQuery)}" aria-label="Rechercher">
+        <input type="search" id="recherche" placeholder="Rechercher un livre, un thème, des mots (ex. impôts locaux)…" value="${esc(searchQuery)}" aria-label="Rechercher">
         <button type="button" class="btn btn-filtres${nbFiltres ? ' actif' : ''}" id="btn-filtres" aria-expanded="${filtresOuverts}" aria-controls="filtres">${icons.filtre} Trier et filtrer${nbFiltres ? ` (${nbFiltres})` : ''}</button>
       </div>
       <div class="filtres" id="filtres"${filtresOuverts ? '' : ' hidden'}>

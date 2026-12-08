@@ -34,3 +34,28 @@ test('Thèmes : saisie, genre des fiches, filtre et tri', () => {
   const sans = { id: 'b3', title: 'Sans thème', fiches: [] };
   assert.deepEqual(sortBooks([sans, bovary, riches], [], 'theme').map((b) => b.id), ['b2', 'b1', 'b3']);
 });
+
+test('Recherche par mots clés : singulier/pluriel, petits mots ignorés, meilleurs passages en premier', async () => {
+  const { stem, searchTerms } = await import('../src/books.js');
+  assert.equal(stem('locaux'), stem('local'));
+  assert.equal(stem('locale'), stem('local'));
+  assert.equal(stem('impots'), 'impot');
+  assert.deepEqual(searchTerms("Les impôts locaux de l'État"), ['impot', 'loca', 'etat']);
+  const livre = {
+    id: 'b3', title: 'Riches ensemble !',
+    fiches: [
+      { id: 'c1', fiche: { chapitre: 'Chapitre 1. La dette', resume: ['Les impôts nationaux ont baissé.', 'Rien sur la fiscalité.'] } },
+      { id: 'c2', fiche: { chapitre: 'Chapitre 2. Les communes', resume: ['Les maires parlent de leur budget.', "L'impôt local pèse sur les ménages modestes."] } },
+      { id: 'c3', fiche: { chapitre: 'Chapitre 3. Autre', resume: ['Les collectivités locales empruntent.'] } },
+    ],
+  };
+  const r = searchBook(livre, 'impots locaux');
+  assert.equal(r.total, 3);
+  // Le chapitre 2 contient les deux mots, rapprochés : il vient en premier.
+  assert.equal(r.hits[0].fi, 'c2');
+  assert.equal(r.hits[0].mots, 2);
+  assert.deepEqual(r.hits[0].parts.filter((x) => x.mark).map((x) => x.text), ['impôt', 'local']);
+  // Un mot ne trouve que les mots qui commencent par lui (« ta » ne trouve pas « État »).
+  assert.equal(searchBook({ id: 'x', title: 'T', fiches: [{ id: 'p', fiche: { resume: ["L'État."] } }] }, 'ta'), null);
+  assert.equal(searchBook(livre, 'impots retraites'), null);
+});

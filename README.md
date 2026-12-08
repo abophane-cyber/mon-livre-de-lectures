@@ -40,11 +40,14 @@ La même appli, sans navigateur et sans service en ligne :
 
 ```
 npm run exe   # installateurs/Mon livre de lectures - installation.exe (Electron)
-npm run apk   # android/app/build/outputs/apk/debug/app-debug.apk (Capacitor)
+npm run apk   # android/app/build/outputs/apk/release/app-release.apk (Capacitor, signée)
 npm run app   # ouvre le logiciel Windows sans l'installer, pour essayer
 ```
 
 `npm run apk` demande Java (JDK 21) et le SDK Android (variable `ANDROID_HOME` ou `android/local.properties`).
+L'appli Android est signée avec la clé `android/mon-livre-release.jks` (mot de passe dans `android/keystore.properties`).
+Ces deux fichiers ne sont pas dans git : **j'en garde une copie de secours** (clé USB, coffre de mots de passe).
+Sans la même clé, les téléphones refusent les mises à jour et il faut désinstaller l'appli (donc perdre ses fiches non sauvegardées).
 Le code propre à ces versions est dans `src/native.js` (Android : enregistrement dans « Download », partage,
 presse-papiers, ouverture de l'IA) et `electron/main.cjs` (fenêtre Windows, fichiers dans Téléchargements).
 Chaque version garde ses propres fiches : on passe de l'une à l'autre par les fichiers de sauvegarde.

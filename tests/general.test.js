@@ -58,3 +58,14 @@ test('résumé général : sans titres, tout le texte est le résumé ; vide = e
   assert.deepEqual(r.sections, [{ titre: '', paragraphes: ['Un paragraphe.', 'Un autre.'] }]);
   assert.equal(parseGeneral('   ').ok, false);
 });
+
+test('résumé général : trois longueurs proposées, 3, 6 et 9 pages', async () => {
+  const { LONGUEURS_GENERAL, longueurDe } = await import('../src/general.js');
+  assert.deepEqual(LONGUEURS_GENERAL.map((l) => l.pages), [3, 6, 9]);
+  assert.equal(longueurDe(6).id, 'moyen');
+  assert.equal(longueurDe(4), null);
+  assert.equal(clampPages(''), 3);
+  const b = withPart({ id: 'L', title: 'T' }, newPart({ fiche: fiche('Chapitre 1. Début', 'Résumé.') }));
+  assert.match(buildGeneralPrompt(b, 9), /Niveau de détail \(résumé long\) : tout le raisonnement/);
+  assert.doesNotMatch(buildGeneralPrompt(b, 4), /Niveau de détail/);
+});

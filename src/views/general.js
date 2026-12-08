@@ -2,7 +2,7 @@
 // sur un nombre de pages choisi. Même principe que les fiches : demande copiée → IA → réponse collée.
 import { getBook, saveBook } from '../db.js';
 import { partsOf } from '../fiches.js';
-import { motsPour, PAGES_MAX, PAGES_MIN, buildGeneralPrompt, clampPages, parseGeneral } from '../general.js';
+import { LONGUEURS_GENERAL, longueurDe, motsPour, PAGES_MAX, PAGES_MIN, buildGeneralPrompt, clampPages, parseGeneral } from '../general.js';
 import { canPaste, copyText, openExternal, pasteText } from '../download.js';
 import { esc, pluralize } from '../util.js';
 import { $, clearDraft, currentIa, loadDraft, saveDraft, toast } from '../ui.js';
@@ -18,7 +18,7 @@ export async function renderGeneral(view, params) {
   const waiting = parts.length - done;
   const draftKey = `general:${book.id}`;
   const draft = loadDraft(draftKey) || {};
-  const pages = clampPages(draft.pages ?? book.resumeGeneral?.pages ?? 2);
+  const pages = clampPages(draft.pages ?? book.resumeGeneral?.pages ?? 3);
   const ia = currentIa();
   const back = `#/?ch=${book.id}&fi=g-${book.id}`;
 
@@ -36,7 +36,10 @@ export async function renderGeneral(view, params) {
 
     <div class="etape">
       <h2><span class="pastille">1</span> Choisir la longueur</h2>
-      <label class="pages-choix">Nombre de pages A4
+      <div class="rangee longueurs-general" role="group" aria-label="Longueur du résumé général">
+        ${LONGUEURS_GENERAL.map((l) => `<button class="btn" type="button" data-pages="${l.pages}" aria-pressed="false">${esc(l.label)} · ${l.pages} pages</button>`).join('')}
+      </div>
+      <label class="pages-choix">Nombre de pages A4 (ou un autre nombre)
         <span class="rangee">
           <button class="btn" type="button" id="moins" aria-label="Une page de moins">−</button>
           <input id="pages" type="number" inputmode="numeric" min="${PAGES_MIN}" max="${PAGES_MAX}" value="${pages}">
@@ -74,7 +77,9 @@ export async function renderGeneral(view, params) {
   const save = () => saveDraft(draftKey, { pages: clampPages(input.value), answer: answer.value });
   const showWords = () => {
     const n = clampPages(input.value);
-    $('#mots', view).textContent = `Environ ${motsPour(n).toLocaleString('fr-FR')} mots.${n > 1 ? ' Le résumé sera organisé en grandes parties avec des intertitres.' : ''}`;
+    const l = longueurDe(n);
+    view.querySelectorAll('[data-pages]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.pages) === n)));
+    $('#mots', view).textContent = `${l ? `${l.label} : ${l.detail}. ` : ''}Environ ${motsPour(n).toLocaleString('fr-FR')} mots.${n > 1 ? ' Le résumé sera organisé en grandes parties avec des intertitres.' : ''}`;
   };
   showWords();
   const step = (d) => {
@@ -82,6 +87,13 @@ export async function renderGeneral(view, params) {
     showWords();
     save();
   };
+  view.querySelectorAll('[data-pages]').forEach((b) => {
+    b.onclick = () => {
+      input.value = b.dataset.pages;
+      showWords();
+      save();
+    };
+  });
   $('#moins', view).onclick = () => step(-1);
   $('#plus', view).onclick = () => step(1);
   input.addEventListener('input', () => {

@@ -3,6 +3,12 @@ apply plugin: 'com.android.application'
 // Numéro de version lu dans public/version-apk.json (mis à jour par « npm run publier-apk »).
 def versionApk = new groovy.json.JsonSlurper().parse(file('../../public/version-apk.json'))
 
+// Clé de signature : android/keystore.properties et le fichier .jks qu'il désigne (hors de git).
+// Sans elle, la version « release » n'est pas signée et ne s'installe pas.
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) keystorePropsFile.withInputStream { keystoreProps.load(it) }
+
 android {
     namespace = "fr.monlivre.lectures"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -19,8 +25,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (keystorePropsFile.exists()) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig keystorePropsFile.exists() ? signingConfigs.release : null
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

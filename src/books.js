@@ -125,41 +125,102 @@ function places(book) {
   return out;
 }
 
-/** Extrait autour du mot trouvé : { before, match, after }. */
-function snippet(text, start, len, radius = 70) {
-  let a = Math.max(0, start - radius);
-  let b = Math.min(text.length, start + len + radius);
+/** Petits mots ignorés par la recherche (« impôts locaux de l'État » → impôts, locaux, État). */
+const MOTS_VIDES = new Set('a au aux ce d de des du en et il l la le les ou par pour qu que qui sa se ses sur un une'.split(' '));
+
+/**
+ * Racine d'un mot cherché, pour trouver aussi le singulier, le pluriel et le féminin :
+ * « impots » → « impot », « locaux » / « locale » / « local » → « loca ».
+ */
+export function stem(word) {
+  if (word.length <= 3) return word;
+  return word.replace(/[sx]$/, '').replace(/(au|ale|al)$/, 'a');
+}
+
+/** Les mots cherchés (racines, sans les petits mots). */
+export function searchTerms(query) {
+  const words = normalize(query).split(' ').filter(Boolean);
+  const pleins = words.filter((w) => !MOTS_VIDES.has(w));
+  return [...new Set((pleins.length ? pleins : words).map(stem))];
+}
+
+/** Positions des mots du texte (plié) qui commencent par `term` : [{ start, end }]. */
+function occurrences(folded, term) {
+  const out = [];
+  const re = new RegExp(`(?:^| )(${term})[a-z0-9]*`, 'g');
+  for (let m; (m = re.exec(folded)); ) {
+    const start = m.index + (m[0].startsWith(' ') ? 1 : 0);
+    out.push({ start, end: m.index + m[0].length });
+  }
+  return out;
+}
+
+/**
+ * Extrait autour des mots trouvés : { before, match, after, parts }. `parts` découpe l'extrait en
+ * morceaux [{ text, mark }] où chaque mot cherché est surligné.
+ */
+function snippet(text, occ, radius = 90) {
+  const first = occ[0];
+  let a = Math.max(0, first.start - radius);
+  let b = Math.min(text.length, first.end + radius * 1.6);
   if (a > 0) a = text.indexOf(' ', a) + 1 || a;
-  if (b < text.length) b = text.lastIndexOf(' ', b) > start + len ? text.lastIndexOf(' ', b) : b;
+  if (b < text.length) b = text.lastIndexOf(' ', b) > first.end ? text.lastIndexOf(' ', b) : b;
+  const parts = [];
+  let pos = a;
+  for (const o of occ) {
+    if (o.start < pos || o.end > b) continue;
+    if (o.start > pos) parts.push({ text: text.slice(pos, o.start), mark: false });
+    parts.push({ text: text.slice(o.start, o.end), mark: true });
+    pos = o.end;
+  }
+  if (pos < b) parts.push({ text: text.slice(pos, b), mark: false });
+  if (a > 0) parts.unshift({ text: '…', mark: false });
+  if (b < text.length) parts.push({ text: '…', mark: false });
   return {
-    before: (a > 0 ? '…' : '') + text.slice(a, start),
-    match: text.slice(start, start + len),
-    after: text.slice(start + len, b) + (b < text.length ? '…' : ''),
+    before: (a > 0 ? '…' : '') + text.slice(a, first.start),
+    match: text.slice(first.start, first.end),
+    after: text.slice(first.end, b) + (b < text.length ? '…' : ''),
+    parts,
   };
 }
 
 /**
  * Cherche dans tout le livre (titre, auteur, thèmes, informations, contenu des fiches, résumé général).
  * Tous les mots tapés doivent s'y trouver (pas forcément au même endroit), sans tenir compte des
- * accents ni des majuscules. Renvoie null, ou { hits: [{ where, fi, before, match, after }] } :
- * quelques extraits du contenu (pas du titre ni de l'auteur, déjà affichés).
+ * accents, des majuscules, ni du pluriel (« impôts locaux » trouve « impôt local »). Un mot trouve
+ * aussi les mots qui commencent pareil (« économ » trouve « économie »).
+ * Renvoie null, ou { hits, total } : les passages les plus intéressants, un par chapitre, en premier
+ * ceux qui contiennent le plus de mots cherchés, rapprochés ; total = nombre de chapitres trouvés.
+ * Chaque passage : { where, fi, before, match, after, parts, mots } (mots = nombre de mots cherchés présents).
  */
-export function searchBook(book, query, maxHits = 3) {
-  const words = normalize(query).split(' ').filter(Boolean);
-  if (!words.length) return { hits: [] };
-  const list = places(book).map((p) => ({ ...p, folded: fold(p.text) }));
-  const all = list.map((p) => p.folded).join(' | ');
-  if (!words.every((w) => all.includes(w))) return null;
-  // Extraits : le mot le plus long (le plus parlant), là où il apparaît.
-  const key = [...words].sort((a, b) => b.length - a.length)[0];
-  const hits = [];
+export function searchBook(book, query, maxHits = 5) {
+  const terms = searchTerms(query);
+  if (!terms.length) return { hits: [], total: 0 };
+  const list = places(book).map((p, ordre) => {
+    const folded = fold(p.text);
+    const occ = terms.map((t) => occurrences(folded, t));
+    return { ...p, ordre, occ };
+  });
+  if (!terms.every((_, k) => list.some((p) => p.occ[k].length))) return null;
+  const best = new Map();
   for (const p of list) {
-    if (hits.length >= maxHits) break;
     if (p.where === 'Titre' || p.where === 'Auteur') continue;
-    const i = p.folded.indexOf(key);
-    if (i >= 0) hits.push({ where: p.where, fi: p.fi, ...snippet(p.text, i, key.length) });
+    const presents = p.occ.filter((o) => o.length);
+    if (!presents.length) continue;
+    // Mots rapprochés : écart entre les premières apparitions des mots cherchés.
+    const firsts = presents.map((o) => o[0].start);
+    const ecart = Math.max(...firsts) - Math.min(...firsts);
+    const score = presents.length * 1000 - Math.min(ecart, 999);
+    const key = p.fi || p.where;
+    if (!best.has(key) || best.get(key).score < score) best.set(key, { p, score, mots: presents.length });
   }
-  return { hits };
+  const ranked = [...best.values()].sort((x, y) => y.score - x.score || x.p.ordre - y.p.ordre);
+  const hits = ranked.slice(0, maxHits).map(({ p, mots }) => {
+    const occ = p.occ.flat().sort((x, y) => x.start - y.start);
+    // L'extrait commence au premier mot cherché du passage ; tous les mots cherchés y sont surlignés.
+    return { where: p.where, fi: p.fi, mots, ...snippet(p.text, occ) };
+  });
+  return { hits, total: ranked.length };
 }
 
 export function filterBooks(books, query) {

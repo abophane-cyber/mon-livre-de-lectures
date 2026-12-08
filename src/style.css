@@ -379,7 +379,8 @@ details[open] > .fiche-tete::after { transform: rotate(-90deg); }
 .zone-depot .petit { font-weight: 400; }
 .chapitre .intertitre { font-family: var(--serif); font-size: 1.08rem; font-weight: 700; margin: 1.2em 0 0.4em; }
 .resume-general { background: color-mix(in srgb, var(--accent) 5%, var(--page)); border-radius: var(--rayon); padding: 4px 12px 8px; margin-bottom: 18px; }
-.pages-choix { max-width: 260px; }
+.longueurs-general .btn[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); }
+.pages-choix { max-width: 320px; }
 .pages-choix .rangee { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .pages-choix input { width: 5em; text-align: center; font-size: 1.1rem; }
 .pages-choix .btn { min-width: 44px; font-size: 1.2rem; padding: 6px 12px; }
@@ -753,15 +754,22 @@ dialog.lecture {
 }
 dialog.lecture:not([open]) { display: none; }
 dialog.lecture::backdrop { background: rgb(0 0 0 / 0.55); backdrop-filter: blur(3px); }
+/* En-tête : boutons sur une ligne (flèches à gauche, taille et Fermer à droite), titre dessous sur toute la largeur */
 .lecture-tete {
-  display: flex; align-items: flex-start; gap: 16px;
-  padding: 18px 20px 14px 24px; border-bottom: 1px solid var(--filet);
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 14px 20px 16px 24px; border-bottom: 1px solid var(--filet);
   border-left: 4px solid var(--accent);
 }
-.lecture-titre { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.lecture-titre { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .lecture-titre .partie-num { margin: 0; }
-.lecture-titre .chapitre-resume { font-family: var(--serif); font-weight: 700; font-size: 1.35rem; line-height: 1.3; text-wrap: balance; }
-.lecture-outils { flex: none; display: flex; gap: 6px; align-items: center; }
+.lecture-titre .chapitre-resume { font-family: var(--serif); font-weight: 700; font-size: 1.35rem; line-height: 1.3; text-wrap: balance; overflow-wrap: break-word; }
+.lecture-outils { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.lecture-nav, .lecture-reglages { display: flex; gap: 6px; align-items: center; }
+.lecture-nav[hidden] { display: none; }
+.lecture-reglages { margin-left: auto; }
+.lecture-bouton.lecture-fleche { font-size: 1.35rem; line-height: 1; padding: 4px 12px 7px; min-width: 44px; }
+.lecture-bouton:disabled { opacity: 0.35; cursor: default; }
+.lecture-pos { font: 500 0.85rem var(--sans); color: var(--encre-douce, currentColor); opacity: 0.75; min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
 .lecture-bouton {
   font: 600 0.9rem var(--sans); color: var(--encre); cursor: pointer;
   background: color-mix(in srgb, var(--accent) 8%, var(--page)); border: 1px solid var(--filet);
@@ -769,9 +777,19 @@ dialog.lecture::backdrop { background: rgb(0 0 0 / 0.55); backdrop-filter: blur(
 }
 .lecture-plus { font-size: 1.05rem; padding: 4px 11px; }
 .lecture-fermer { font-weight: 500; padding: 6px 14px; margin-left: 4px; }
-.lecture-bouton:hover { background: color-mix(in srgb, var(--accent) 16%, var(--page)); }
+.lecture-bouton:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 16%, var(--page)); }
 .lecture-corps { overflow: auto; padding: 8px 32px 28px; outline: none; overscroll-behavior: contain; }
-@media (max-width: 599px) { .lecture-corps { padding: 4px 18px 22px; } .lecture-tete { padding: 14px 14px 12px 16px; } }
+@media (max-width: 599px) {
+  .lecture-corps { padding: 4px 18px 22px; }
+  .lecture-tete { padding: 10px 12px 12px 16px; gap: 10px; }
+  .lecture-titre .chapitre-resume { font-size: 1.2rem; }
+  .lecture-reglages { gap: 4px; }
+  .lecture-bouton { padding: 6px 9px; min-width: 36px; }
+  .lecture-bouton.lecture-fleche { min-width: 38px; padding: 4px 8px 7px; }
+  .lecture-nav { gap: 4px; }
+  .lecture-pos { min-width: 2.6em; font-size: 0.8rem; }
+  .lecture-fermer { padding: 6px 10px; margin-left: 2px; }
+}
 
 /* Taille du texte (Réglages) */
 .taille-ligne { display: flex; align-items: center; gap: 10px; }

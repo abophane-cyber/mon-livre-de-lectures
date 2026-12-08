@@ -15,8 +15,18 @@ export const PAGES_MAX = 20;
 
 export const clampPages = (n) => {
   const v = Math.round(Number(n));
-  return Number.isFinite(v) && String(n).trim() !== "" ? Math.min(PAGES_MAX, Math.max(PAGES_MIN, v)) : 2;
+  return Number.isFinite(v) && String(n).trim() !== "" ? Math.min(PAGES_MAX, Math.max(PAGES_MIN, v)) : 3;
 };
+
+/** Les trois longueurs proposées (en pages A4) ; le nombre de pages reste réglable à la main. */
+export const LONGUEURS_GENERAL = [
+  { id: 'court', label: 'Court', pages: 3, detail: 'la thèse et l’idée principale de chaque chapitre' },
+  { id: 'moyen', label: 'Moyen', pages: 6, detail: 'les arguments, chiffres clés et exemples de chaque chapitre' },
+  { id: 'long', label: 'Long', pages: 9, detail: 'tout le raisonnement : données, exemples, auteurs discutés, objections' },
+];
+
+/** La longueur proposée qui correspond à ce nombre de pages (ou null si c'est un nombre libre). */
+export const longueurDe = (pages) => LONGUEURS_GENERAL.find((l) => l.pages === clampPages(pages)) || null;
 
 /** Nombre d'idées clés demandé selon la longueur. */
 export const ideesPour = (pages) => Math.min(12, 2 + pages * 2);
@@ -51,7 +61,8 @@ RÈGLES
 2. Rédige en ${langue}, avec des phrases complètes et des transitions naturelles : un vrai texte suivi, pas une liste de résumés de chapitres mis bout à bout.
 3. Longueur : environ ${mots} mots au total (${n} page${n > 1 ? 's' : ''} A4), idées clés comprises. C'est important : ne fais pas plus court, sinon le résumé ne remplira pas ses ${n} page${n > 1 ? 's' : ''}. Compte tes mots avant de répondre.
 4. ${n > 1 ? `Organise le résumé en ${n} grandes parties, chacune avec un intertitre court sur sa propre ligne, commençant par « ### ». Chaque partie fait environ ${parPartie} mots (2 à 4 paragraphes).` : `Pas d'intertitres : environ ${parPartie} mots en paragraphes.`}
-5. Termine par ${nIdees} idées clés de tout le livre, une phrase d'environ 20 mots chacune.
+${longueurDe(n) ? `   Niveau de détail (résumé ${longueurDe(n).label.toLowerCase()}) : ${longueurDe(n).detail}.
+` : ''}5. Termine par ${nIdees} idées clés de tout le livre, une phrase d'environ 20 mots chacune.
 6. ${CONSIGNE_NEUTRE}
 7. Réponds directement dans la conversation, en texte simple : pas de document, pas d'artefact, pas de canvas, pas de bloc de code. Suis exactement ce modèle, sans rien ajouter avant « ## RÉSUMÉ GÉNÉRAL » ni après la dernière idée clé :
 
