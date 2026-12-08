@@ -1,6 +1,6 @@
 {
-  "versionCode": 3,
-  "versionName": "1.2",
-  "notes": "Thème Nature vert sauge, fond d'écran (image ou vidéo), fenêtre de lecture des chapitres, livre ouvert affiché seul, taille du texte réglable.",
-  "url": "https://github.com/abophane-cyber/mon-livre-de-lectures/releases/download/apk-v3/Mon-livre-de-lectures.apk"
+  "versionCode": 4,
+  "versionName": "1.3",
+  "notes": "Fenêtre de lecture : flèches pour passer à la fiche précédente ou suivante, titre mieux disposé ; recherche plus souple ; résumé général en trois longueurs ; appli signée (à réinstaller une fois depuis la 1.2 : sauvegardez vos fiches avant).",
+  "url": "https://github.com/abophane-cyber/mon-livre-de-lectures/releases/download/apk-v4/Mon-livre-de-lectures.apk"
 }
