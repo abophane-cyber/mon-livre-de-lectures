@@ -2,7 +2,7 @@
 // Le livre garde le titre, l'auteur, la notice et la bibliographie ; chaque fiche a son texte et son résumé.
 // Fonctions pures : aucune dépendance au navigateur, pour pouvoir les tester.
 import { newId, normalize } from './util.js';
-import { isRubrique } from './fusion.js';
+import { isRubrique, vraiesReferences } from './fusion.js';
 
 const PART_KEYS = ['passages', 'captures', 'fiche', 'ficheEditedByHand'];
 
@@ -42,7 +42,9 @@ export function partsOf(book) {
   // « p-undefined » : fiche vide créée par erreur avec les livres neufs (ancienne version de l'appli).
   return (normalizeBook(book)?.fiches || [])
     .filter((p) => !p.deleted && !(p.id === 'p-undefined' && !p.fiche && !p.passages?.length))
-    .map((p) => (p.fiche ? { ...p, fiche: fixHeaders(unescapeFiche(p.fiche)) } : p));
+    .map((p) => (p.fiche ? { ...p, fiche: fixHeaders(unescapeFiche(p.fiche)) } : p))
+    // « Aucune référence » écrit par l'IA dans la bibliographie : ce n'est pas une référence.
+    .map((p) => (p.bibliographie?.length ? { ...p, bibliographie: vraiesReferences(p.bibliographie) } : p));
 }
 
 /**
@@ -58,8 +60,8 @@ export function flatten(book, part) {
     fiche: fixHeaders(unescapeFiche(part.fiche)) || null,
     ficheEditedByHand: !!part.ficheEditedByHand,
     // La bibliographie du chapitre (celle de la fiche) ; celle du livre devient « générale ».
-    bibliographie: part.bibliographie || [],
-    bibliographieGenerale: book.bibliographie || [],
+    bibliographie: vraiesReferences(part.bibliographie),
+    bibliographieGenerale: vraiesReferences(book.bibliographie),
     ficheId: part.id,
     // Rang parmi les chapitres numérotés (l'introduction ne compte pas) : sert au « Chapitre N ».
     ficheIndex: chapterIndex(parts, parts.findIndex((p) => p.id === part.id)),

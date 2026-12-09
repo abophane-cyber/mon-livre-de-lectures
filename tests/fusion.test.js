@@ -73,3 +73,16 @@ test('compte rendu de la suite ajoutée', async () => {
   assert.equal(suiteReport(avant, reponse, fusion, { ajout: 1, deja: 1 }),
     'Résumé mis à jour pour tout le chapitre. Ajouté : 2 idées clés, 1 référence. Déjà là, non répété : 1 idée clé, 1 notion, 1 référence.');
 });
+
+test('« aucune référence » n\'est pas une référence', async () => {
+  const { vraiesReferences } = await import('../src/fusion.js');
+  const { flatten } = await import('../src/fiches.js');
+  const junk = ['Aucune.', '(aucune référence)', 'Aucune référence bibliographique dans ce passage.', 'Les captures ne contiennent pas de bibliographie.', 'Pas de références dans ce chapitre', 'Néant', '—', 'Il n’y a pas de note ni de source citée.'];
+  const ok = ['Jakob von Uexküll, Milieu animal et milieu humain, Rivages, 2010.', 'Thomas Nagel, « What Is It Like to Be a Bat? », The Philosophical Review, 1974.', 'Anne-Laure Delatte, « Faut-il abandonner l\'euro ? », Esprit, 2014.'];
+  assert.deepEqual(vraiesReferences([...junk, ...ok]), ok);
+  // Fiches déjà enregistrées : la ligne « aucune » n'apparaît plus.
+  const book = { id: 'b', bibliographie: ['Aucune.'], fiches: [{ id: 'p', fiche: { resume: ['x'] }, bibliographie: ['Aucune référence.'] }] };
+  const fb = flatten(book, book.fiches[0]);
+  assert.deepEqual(fb.bibliographie, []);
+  assert.deepEqual(fb.bibliographieGenerale, []);
+});

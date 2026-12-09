@@ -1,5 +1,5 @@
 // Notice du livre (informations générales et page de présentation) et bibliographie.
-import { mergeBiblio } from './fusion.js';
+import { mergeBiblio, vraiesReferences } from './fusion.js';
 
 /** [clé, libellé, rempli par Claude depuis les captures ?] */
 export const NOTICE_FIELDS = [
@@ -24,9 +24,9 @@ export function readNotice(raw) {
 }
 
 export function readBibliographie(raw) {
-  return (Array.isArray(raw) ? raw : [])
+  return vraiesReferences((Array.isArray(raw) ? raw : [])
     .map((x) => clean(typeof x === 'string' ? x : x?.texte))
-    .filter(Boolean);
+    .filter(Boolean));
 }
 
 /**

@@ -816,12 +816,12 @@ dialog.lecture::backdrop { background: rgb(0 0 0 / 0.55); backdrop-filter: blur(
 .plein-ecran svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Long chapitre découpé en sections : le chapitre une fois, ses sections en retrait dessous */
-.chapitre-groupe { display: flex; flex-direction: column; gap: 4px; margin: 22px 0 8px; padding: 0 4px; }
-.chapitre-groupe .partie-num { margin: 0; }
-.chapitre-groupe .chapitre-resume { margin: 0; font-size: 1.28rem; line-height: 1.3; text-wrap: balance; }
-.chapitre-groupe .nb-sections { font: 0.8rem var(--sans); color: var(--encre-douce); }
+.groupe-sections { scroll-margin-top: 70px; margin-top: 14px; }
+.chapitre-groupe .nb-sections { font: 0.85rem var(--sans); color: var(--encre-douce); }
+.groupe-corps { padding-top: 8px; }
 .fiche-section { margin-left: 16px; }
-.fiche-partie + .fiche-section, .fiche-section + .fiche-section { margin-top: 8px; }
+.fiche-section + .fiche-section { margin-top: 8px; }
+.groupe-sections + .fiche-partie { margin-top: 14px; }
 .fiche-section .fiche-tete .chapitre-resume { font-size: 1.08rem; }
 .toc-chapitres .toc-section a { padding-left: 22px; font-size: 0.9rem; }
 .toc-chapitres .toc-section .c { letter-spacing: 0; }
@@ -833,3 +833,9 @@ dialog.lecture::backdrop { background: rgb(0 0 0 / 0.55); backdrop-filter: blur(
 .sections-suivi .faite .marque { background: var(--accent); border-color: var(--accent); color: #fff; }
 .sections-suivi .en-cours { color: inherit; font-weight: 600; }
 .sections-suivi .en-cours .marque { border-color: var(--accent); color: var(--accent); }
+
+/* « À propos de l'auteur », sous le titre du livre */
+.auteur-bio { margin: 12px 0 4px; padding: 10px 14px; border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 4%, transparent); border-radius: 0 var(--rayon) var(--rayon) 0; }
+.auteur-bio p { margin: 0; font-size: 0.95rem; line-height: 1.5; }
+.auteur-bio .auteur-bio-titre { font: 600 0.72rem var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.auteur-bio .source-bio { font-size: 0.8rem; margin-top: 4px; }

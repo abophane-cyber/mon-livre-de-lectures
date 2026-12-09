@@ -5,6 +5,7 @@ import { checkCitations, stripQuotes } from '../prompt.js';
 import { NOTICE_FIELDS } from '../fichea4.js';
 import { partsOf, withPart } from '../fiches.js';
 import { esc } from '../util.js';
+import { chercherAuteur } from '../auteur.js';
 import { remplirHtml, wireRemplir } from './remplir.js';
 import { couvertureHtml, wireCouverture } from './couverture.js';
 import { $, $$, toast } from '../ui.js';
@@ -108,6 +109,9 @@ export async function renderModifier(view, params) {
       <legend>Informations sur le livre <span class="petit">(page de présentation, pas dans les fiches ; facultatif)</span></legend>
       ${remplirHtml()}
       ${couvertureHtml()}
+      <label class="bloc">À propos de l'auteur <span class="petit">(2 ou 3 phrases, sous le titre du livre et dans le PDF ; laissez vide si vous n'en voulez pas)</span>
+        <textarea name="auteurBio" rows="4">${esc(book.auteurBio || '')}</textarea></label>
+      <p class="rangee"><button type="button" class="btn" id="chercher-auteur">Chercher l'auteur sur Wikipédia</button></p>
       <div class="champs">
         ${NOTICE_FIELDS.map(([k, l]) => `<label>${l}<input name="${k}" value="${esc(book[k])}"${k === 'isbn' ? ' inputmode="numeric"' : ''}></label>`).join('')}
       </div>
@@ -173,6 +177,39 @@ export async function renderModifier(view, params) {
     if (rm) rm.closest('.ligne').remove();
   });
 
+  // « À propos de l'auteur » : la source Wikipédia n'est gardée que si le texte vient de Wikipédia.
+  let bioWiki = book.auteurBioSource ? { bio: book.auteurBio || '', source: book.auteurBioSource } : null;
+  $('#chercher-auteur', form)?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const author = form.elements.author.value.trim();
+    if (!author) {
+      toast("Indiquez d'abord l'auteur.", 'erreur');
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Recherche…';
+    const r = await chercherAuteur(author, form.elements.title.value).catch(() => null);
+    btn.disabled = false;
+    btn.textContent = "Chercher l'auteur sur Wikipédia";
+    if (!r) return toast('Wikipédia ne répond pas. Vérifiez la connexion et réessayez.', 'erreur', 6000);
+    if (!r.bio) return toast(`Pas de page Wikipédia trouvée pour « ${author} ». Vous pouvez écrire la présentation vous-même.`, 'attention', 7000);
+    form.elements.auteurBio.value = r.bio;
+    bioWiki = r;
+    toast('Présentation trouvée ✓ Vérifiez que c’est le bon auteur, puis enregistrez.', 'ok', 6000);
+  });
+  /** Champs « auteur » à enregistrer avec le livre. */
+  function auteurFields() {
+    const bio = form.elements.auteurBio?.value.trim() ?? book.auteurBio ?? '';
+    const author = form.elements.author.value.trim();
+    const source = bioWiki && bio === bioWiki.bio ? bioWiki.source : '';
+    // Auteur changé, et la présentation est encore celle de Wikipédia pour l'ancien auteur : on l'enlève,
+    // une nouvelle recherche se fera à l'ouverture du livre.
+    if (author !== (book.author || '') && source && source === book.auteurBioSource) {
+      return { auteurBio: '', auteurBioSource: '', auteurBioCherche: '' };
+    }
+    return { auteurBio: bio, auteurBioSource: source, auteurBioCherche: book.auteurBioCherche || author };
+  }
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const val = (n) => form.elements[n].value.trim();
@@ -189,6 +226,7 @@ export async function renderModifier(view, params) {
         themes: parseThemes(val('themes')),
         ...Object.fromEntries(NOTICE_FIELDS.map(([k]) => [k, val(k)])),
         bibliographie: lines('bibliographie') ?? book.bibliographie ?? [],
+        ...auteurFields(),
         cover: couv.get()?.cover || '',
         coverRatio: couv.get()?.coverRatio || 0,
       };

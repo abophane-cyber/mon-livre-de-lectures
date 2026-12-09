@@ -106,3 +106,19 @@ export function suiteReport(avant = {}, reponse = {}, fusion = {}, biblio = { aj
     deja.length ? `Déjà là, non répété : ${deja.join(', ')}.` : '',
   ].filter(Boolean).join(' ');
 }
+
+/**
+ * Lignes de bibliographie qui ne sont pas des références : « Aucune référence. », « (aucune) »,
+ * « Les captures ne contiennent pas de bibliographie. »… L'IA les écrit quand il n'y a rien.
+ */
+export function isPasReference(r) {
+  const t = String(r ?? '').replace(/[*_]/g, '').trim();
+  if (!/[\p{L}\d]/u.test(t)) return true;
+  if (/^[\s([«"“]*(aucune?|rien|n[ée]ant|vide|n\/?a|none|pas de r[ée]f[ée]rences?|non (renseign|communiqu|mentionn)\w*)\b/i.test(t)) return true;
+  return t.length < 200
+    && /\b(aucune?|pas d[eu]?|ne\b.*\bpas|n['’].*\bpas|absente?s?|sans)\b/i.test(t)
+    && /(r[ée]f[ée]rence|bibliograph|source|ouvrage|note)/i.test(t);
+}
+
+/** Les vraies références d'une bibliographie (sans les phrases « aucune référence »). */
+export const vraiesReferences = (list) => (Array.isArray(list) ? list : []).filter((r) => !isPasReference(r));

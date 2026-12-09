@@ -1,11 +1,13 @@
 // Vue « Mon livre » : sommaire puis toutes les fiches, comme un livre.
-import { deleteBook, getOrder, getSettings, liveBooks, saveBook, setOrder } from '../db.js';
+import { deleteBook, getBook, getOrder, getSettings, liveBooks, saveBook, setOrder } from '../db.js';
 import { chapterIndex, chapterOf, flatten, headOf, isComplete, partOf, partsOf, readyFiches, sectionInfo, withoutPart } from '../fiches.js';
 import { SORTS, allThemes, hasTheme, searchBook, sortBooks, themesOf } from '../books.js';
 import { buildFixPrompt } from '../prompt.js';
 import { NOTICE_FIELDS } from '../notice.js';
-import { copyText } from '../download.js';
+import { copyText, openExternal } from '../download.js';
 import { autoBackupSupported } from '../autobackup.js';
+import { vraiesReferences } from '../fusion.js';
+import { chercherAuteur } from '../auteur.js';
 import { esc, pluralize } from '../util.js';
 import { $, $$, changerTaille, currentIa, getPrefs, icons, setPrefs, toast } from '../ui.js';
 
@@ -201,12 +203,41 @@ function renderInfos(book) {
   return `<dl class="notice-liste infos-livre">${notice.map(([k, l]) => `<dt>${esc(l)}</dt><dd>${esc(book[k])}</dd>`).join('')}</dl>`;
 }
 
+/** « À propos de l'auteur » : courte présentation (Wikipédia, ou écrite à la main), sous le titre du livre. */
+function renderAuteur(book) {
+  const bio = String(book.auteurBio || '').trim();
+  if (!bio) return '';
+  return `<div class="auteur-bio">
+    <p class="auteur-bio-titre">À propos de l'auteur</p>
+    <p>${esc(bio)}</p>
+    ${book.auteurBioSource ? `<button type="button" class="lien source-bio" data-action="source-auteur" data-id="${esc(book.id)}">Source : Wikipédia</button>` : ''}
+  </div>`;
+}
+
+/**
+ * Livre ouvert dont l'auteur n'a pas encore de présentation : une seule recherche sur Wikipédia
+ * (refaite seulement si l'auteur change). Le résultat s'affiche sans redessiner la page.
+ */
+async function completerAuteur(view, book) {
+  if (!book?.author || book.auteurBio || book.auteurBioCherche === book.author) return;
+  const r = await chercherAuteur(book.author, book.title);
+  if (!r) return; // pas de connexion : on réessaiera la prochaine fois
+  const now = await getBook(book.id);
+  if (!now || now.author !== book.author || now.auteurBio) return;
+  await saveBook({ ...now, auteurBio: r.bio, auteurBioSource: r.source, auteurBioCherche: book.author });
+  const place = view.querySelector(`#ch-${CSS.escape(book.id)} .modifier-livre`);
+  if (r.bio && place && !view.querySelector(`#ch-${CSS.escape(book.id)} .auteur-bio`)) {
+    place.insertAdjacentHTML('beforebegin', renderAuteur({ ...now, auteurBio: r.bio, auteurBioSource: r.source }));
+  }
+}
+
 /** Bibliographie générale : une seule fois par livre, après toutes ses fiches. */
 function renderNotice(book) {
   const parts = [];
-  if (book.bibliographie?.length) {
+  const biblio = vraiesReferences(book.bibliographie);
+  if (biblio.length) {
     const titre = partsOf(book).some((p) => p.bibliographie?.length) || partsOf(book).length > 1 ? 'Bibliographie générale du livre' : 'Bibliographie';
-    parts.push(`<h3 class="section">${titre}</h3><ul class="biblio">${book.bibliographie.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`);
+    parts.push(`<h3 class="section">${titre}</h3><ul class="biblio">${biblio.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`);
   }
   return parts.join('');
 }
@@ -271,13 +302,19 @@ function renderParts(book, parts) {
   return parts
     .map((p, i) => {
       const si = sectionInfo(parts, i);
-      // Premier morceau d'un chapitre découpé : le titre du chapitre, une fois, au-dessus de ses sections.
+      // Chapitre découpé en sections : un bloc repliable (replié au départ), avec le titre du chapitre
+      // une seule fois ; ses sections apparaissent quand on le déplie.
       let tete = '';
+      let fin = '';
       if (si?.first) {
         const ch = chapterOf(headOf(p), chapterIndex(parts, i), parts.length);
-        tete = `<h4 class="chapitre-groupe">${ch.label ? `<span class="partie-num">${esc(ch.label)}</span>` : ''}${ch.titre ? `<span class="chapitre-resume">${esc(ch.titre)}</span>` : ''}<span class="nb-sections">${pluralize(si.total, 'section', 'sections')}</span></h4>`;
+        const key = `g-${p.id}`;
+        tete = `<details class="groupe-sections" id="${esc(key)}" data-fi="${esc(key)}"${isOpen(key) ? ' open' : ''}>
+          <summary class="fiche-tete chapitre-groupe">${ch.label ? `<span class="partie-num">${esc(ch.label)}</span>` : ''}${ch.titre ? `<span class="chapitre-resume">${esc(ch.titre)}</span>` : ''}<span class="nb-sections">${pluralize(si.total, 'section', 'sections')}</span></summary>
+          <div class="groupe-corps">`;
       }
-      return `${starts[i] ? `<h3 class="partie-livre">${partHeading(starts[i])}</h3>` : ''}${tete}${renderPart(book, p, chapterIndex(parts, i), parts.length, si)}`;
+      if (si && si.n === si.total) fin = '</div></details>';
+      return `${starts[i] ? `<h3 class="partie-livre">${partHeading(starts[i])}</h3>` : ''}${tete}${renderPart(book, p, chapterIndex(parts, i), parts.length, si)}${fin}`;
     })
     .join('');
 }
@@ -372,6 +409,7 @@ function renderBook(book) {
         <h2 data-action="replier-livre" data-id="${esc(book.id)}" title="Replier ou déplier ce livre">${esc(book.title)}</h2>
         ${meta ? `<p class="meta">${meta}</p>` : ''}
         ${renderInfos(book)}
+        ${renderAuteur(book)}
         <a class="btn modifier-livre" href="#/modifier/${esc(book.id)}?notice=1">✎ Modifier les informations du livre</a>
       </div>
     </div>
@@ -554,7 +592,7 @@ export async function renderLivre(view, params) {
     setPrefs({ filtre: e.target.value });
     renderLivre(view, {});
   });
-  for (const d of $$('details.fiche-partie, details.toc-details', view)) {
+  for (const d of $$('details.fiche-partie, details.toc-details, details.groupe-sections', view)) {
     d.addEventListener('toggle', () => setOpen(d.dataset.fi, d.open));
   }
   // Un chapitre fermé s'ouvre dans la fenêtre de lecture (un chapitre déplié dans la page,
@@ -605,7 +643,7 @@ export async function renderLivre(view, params) {
     }
     if (btn.dataset.action === 'deplier' || btn.dataset.action === 'replier') {
       const open = btn.dataset.action === 'deplier';
-      for (const d of $$(`#ch-${CSS.escape(book.id)} details.fiche-partie`, view)) d.open = open;
+      for (const d of $$(`#ch-${CSS.escape(book.id)} details.fiche-partie, #ch-${CSS.escape(book.id)} details.groupe-sections`, view)) d.open = open;
     }
     if (btn.dataset.action === 'supprimer') {
       const n = partsOf(book).length;
@@ -649,6 +687,10 @@ export async function renderLivre(view, params) {
       await saveBook({ ...book, termine: Date.now(), dateLecture });
       toast(`Bravo ! « ${book.title} » est terminé ✓`, 'ok', 6000);
       renderLivre(view, { ch: book.id });
+    }
+    if (btn.dataset.action === 'source-auteur' && book.auteurBioSource) {
+      openExternal(book.auteurBioSource);
+      return;
     }
     if (btn.dataset.action === 'rouvrir') {
       await saveBook({ ...book, termine: 0 });
@@ -717,8 +759,13 @@ export async function renderLivre(view, params) {
 
   if (params.ch) {
     const target = (params.fi && document.getElementById('fi-' + params.fi)) || document.getElementById('ch-' + ch);
+    // Section d'un chapitre replié : on déplie le chapitre pour la montrer.
+    const groupe = target?.closest('details.groupe-sections');
+    if (groupe && !groupe.open) groupe.open = true;
     requestAnimationFrame(() => target?.scrollIntoView({ block: 'start' }));
     // Lien du sommaire ou de la recherche vers un chapitre : il s'ouvre dans la fenêtre de lecture.
     if (params.fi && target?.matches('details.fiche-partie:not([open])')) ouvrirLecture(view, target);
   }
+  // Livre ouvert : sa présentation de l'auteur, si elle n'a pas encore été cherchée.
+  if (ch) completerAuteur(view, books.find((b) => b.id === ch)).catch(() => {});
 }

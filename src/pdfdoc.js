@@ -34,6 +34,17 @@ export function noticeBlock(book) {
   ];
 }
 
+/** « À propos de l'auteur » : courte présentation, sous la notice (source Wikipédia citée). */
+function auteurBlock(book) {
+  const bio = String(book.auteurBio || '').trim();
+  if (!bio) return [];
+  return [
+    { text: "À PROPOS DE L'AUTEUR", fontSize: 7.5, color: GREY, characterSpacing: 1, margin: [0, 10, 0, 2] },
+    { text: bio, fontSize: 9.5, italics: true, lineHeight: 1.3 },
+    ...(book.auteurBioSource ? [{ text: 'Source : Wikipédia', fontSize: 7.5, color: GREY, margin: [0, 2, 0, 0] }] : []),
+  ];
+}
+
 /** Deux fiches consécutives du même livre ? (un livre peut avoir plusieurs fiches) */
 const sameBook = (a, b) => !!a && !!b && a.id != null && a.id === b.id;
 
@@ -63,6 +74,7 @@ ${byline(book)}`, italics: true, color: GREY, fontSize: 9.5 }] : []),
     { text: book.title, style: 'title' },
     { text: meta, style: 'meta' },
     ...noticeBlock(book),
+    ...auteurBlock(book),
     rule,
   ];
 }

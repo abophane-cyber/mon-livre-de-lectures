@@ -204,6 +204,12 @@ export function infoPage(book) {
           ],
           margin: [0, 0, 0, 22],
         })),
+        // « À propos de l'auteur » : courte présentation, après les informations du livre.
+        ...(String(book.auteurBio || '').trim() ? [
+          { text: "À PROPOS DE L'AUTEUR", fontSize: 15.5, bold: true, color: SAGE, characterSpacing: 1.5, margin: [0, 6, 0, 8] },
+          { text: book.auteurBio.trim(), fontSize: 13, color: INK, lineHeight: 1.3 },
+          ...(book.auteurBioSource ? [{ text: 'Source : Wikipédia', fontSize: 9.5, color: SAGE, margin: [0, 6, 0, 0] }] : []),
+        ] : []),
       ],
       // Marges de la page : 87 pt à gauche, 89 en haut, 66 à droite.
       margin: [47, 45, 26, 0],
