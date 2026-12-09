@@ -60,7 +60,8 @@ export function flatten(book, part) {
     bibliographie: part.bibliographie || [],
     bibliographieGenerale: book.bibliographie || [],
     ficheId: part.id,
-    ficheIndex: parts.findIndex((p) => p.id === part.id),
+    // Rang parmi les chapitres numérotés (l'introduction ne compte pas) : sert au « Chapitre N ».
+    ficheIndex: chapterIndex(parts, parts.findIndex((p) => p.id === part.id)),
     ficheCount: parts.length,
   };
 }
@@ -158,8 +159,24 @@ export function partOf(fiche) {
   return { label, titre, key: sansAccents(p).replace(/[^a-z0-9]+/g, ' ').trim() };
 }
 
+// Parties du livre qui ne sont pas des chapitres numérotés : « Introduction : … » s'affiche « Introduction ».
+const HORS_CHAPITRE = /^(introduction|prologue|pr[ée]face|avant[- ]propos|pr[ée]ambule|avertissement|pr[ée]lude|conclusion|[ée]pilogue|postface|annexes?|appendice|remerciements|glossaire)(?![a-zà-ÿ])\s*(\d+|[ivxlc]+(?![a-zà-ÿ]))?\s*[.:：–—-]?\s*(.*)$/i;
+
+/** La fiche est-elle une introduction, une conclusion… (pas un chapitre numéroté) ? */
+export const isHorsChapitre = (fiche) => HORS_CHAPITRE.test(String(fiche?.chapitre || '').trim());
+
+/** Numéro (à partir de 0) de la i-ème fiche parmi les chapitres : l'introduction ne compte pas. */
+export function chapterIndex(parts, i) {
+  return parts.slice(0, i).filter((p) => !isHorsChapitre(p.fiche)).length;
+}
+
 export function chapterOf(fiche, index = 0, count = 1) {
   const c = String(fiche?.chapitre || '').trim();
+  const h = c.match(HORS_CHAPITRE);
+  if (h) {
+    const mot = h[1][0].toUpperCase() + h[1].slice(1).toLowerCase();
+    return { num: '', titre: h[3].trim(), label: h[2] ? `${mot} ${h[2].toUpperCase()}` : mot };
+  }
   const m = c.match(/^chapitre\s+(\d+|[ivxlc]+\b|premier|première)\s*[.:：–—-]?\s*(.*)$/i);
   let num = String(index + 1);
   let titre = c;

@@ -171,6 +171,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 
 fieldset { border: 1px solid var(--filet); border-radius: var(--rayon); padding: 12px 14px; margin: 14px 0; }
 legend { font-weight: 600; font-size: 0.92rem; padding: 0 6px; }
+details.plus-champs { border: 1px dashed var(--filet); border-radius: var(--rayon); padding: 10px 14px; margin: 14px 0; }
+details.plus-champs > summary { cursor: pointer; font-weight: 600; font-size: 0.92rem; }
+details.plus-champs[open] > summary { margin-bottom: 10px; }
 .segment { display: flex; flex-wrap: wrap; gap: 8px; }
 .segment label { flex-direction: row; position: relative; }
 .segment input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; min-height: 0; }

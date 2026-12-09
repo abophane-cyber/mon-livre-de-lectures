@@ -1,6 +1,6 @@
 // Tri et recherche des fiches.
 import { authorSortKey, normalize, yearOf } from './util.js';
-import { chapterOf, partsOf } from './fiches.js';
+import { chapterIndex, chapterOf, partsOf } from './fiches.js';
 import { NOTICE_FIELDS } from './notice.js';
 
 export const SORTS = {
@@ -104,7 +104,7 @@ function places(book) {
   parts.forEach((p, i) => {
     const f = p.fiche;
     if (!f) return;
-    const ch = chapterOf(f, i, parts.length);
+    const ch = chapterOf(f, chapterIndex(parts, i), parts.length);
     const where = parts.length > 1 ? [ch.label, ch.titre].filter(Boolean).join(' — ') || `Fiche ${i + 1}` : 'Fiche';
     add(where, f.partie, p.id);
     add(where, f.chapitre, p.id);

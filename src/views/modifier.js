@@ -46,40 +46,19 @@ export async function renderModifier(view, params) {
   // Sans fiche terminée : seuls le titre, l'auteur et la notice du livre sont modifiables.
   const withFiche = !!part?.fiche;
   const f = { ...emptyFiche(), ...(part?.fiche || {}) };
-  const num = parts.length > 1 && part ? ` — fiche ${parts.indexOf(part) + 1} sur ${parts.length}` : '';
+  const num = parts.length > 1 && part ? ` ${parts.indexOf(part) + 1} sur ${parts.length}` : '';
 
-  view.innerHTML = `<form class="page modifier" id="form">
-    <h1>${params.notice ? `Informations du livre « ${esc(book.title)} »` : `Modifier « ${esc(book.title)} »${esc(num)}`}</h1>
-    ${parts.length > 1 ? '<p class="petit">Le titre, l’auteur, la date et la notice sont communs à toutes les fiches de ce livre.</p>' : ''}
+  // Une fiche : seulement le texte de ce chapitre. Le titre, l'auteur, la couverture et la notice
+  // du livre se modifient à part (#/modifier/<livre>?notice=1) : la page reste courte et simple.
+  const ficheHtml = () => `<h1>Modifier la fiche${esc(num)}</h1>
+    <p class="petit">${esc(book.title)}${book.author ? ` — ${esc(book.author)}` : ''} ·
+      <a href="#/modifier/${esc(book.id)}?notice=1">Titre, auteur, couverture du livre…</a></p>
     <div class="champs">
-      <label>Titre<input name="title" required value="${esc(book.title)}"></label>
-      <label>Auteur<input name="author" value="${esc(book.author)}"></label>
-      <label>Date de parution<input name="pubDate" value="${esc(book.pubDate)}"></label>
-      <label class="bloc">Thèmes <span class="petit">(séparés par des virgules, par exemple « Économie, Histoire » ; pour trier et retrouver vos livres)</span>
-        <input name="themes" value="${esc((book.themes || []).join(', '))}" autocomplete="off">
-        ${known.length ? `<span class="themes-choix" aria-label="Thèmes déjà utilisés">${known
-          .map((t) => `<button type="button" class="theme" data-ajout-theme="${esc(t)}">+ ${esc(t)}</button>`)
-          .join('')}</span>` : ''}</label>
-      ${withFiche ? `<label>Genre<input name="genre" value="${esc(f.genre)}"></label>
-      <label>Partie du livre <span class="petit">(facultatif, par exemple « Première partie. Les origines »)</span><input name="partie" list="parties-livre" value="${esc(f.partie)}" autocomplete="off"></label>
-      <datalist id="parties-livre">${[...new Set(parts.map((p) => p.fiche?.partie).filter(Boolean))].map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
-      <label>Titre du chapitre <span class="petit">(en haut de la fiche A4)</span><input name="chapitre" value="${esc(f.chapitre)}"></label>` : ''}
+      <label class="bloc">Titre du chapitre
+        <span class="petit">(par exemple « Introduction : Un monde à découvrir » ou « Chapitre 3 : La crise »)</span>
+        <input name="chapitre" value="${esc(f.chapitre)}" autocomplete="off"></label>
     </div>
-    <fieldset>
-      <legend>Informations sur le livre <span class="petit">(page de présentation, pas dans les fiches ; facultatif)</span></legend>
-      ${remplirHtml()}
-      ${couvertureHtml()}
-      <div class="champs">
-        ${NOTICE_FIELDS.map(([k, l]) => `<label>${l}<input name="${k}" value="${esc(book[k])}"${k === 'isbn' ? ' inputmode="numeric"' : ''}></label>`).join('')}
-      </div>
-      ${part ? `<label class="bloc">Bibliographie de ce chapitre <span class="petit">(une référence par ligne ; au verso de la fiche A4 de ce chapitre)</span>
-        <textarea name="bibliographieChapitre" rows="5">${esc((part.bibliographie || []).join('\n'))}</textarea></label>` : ''}
-      ${!part || book.bibliographie?.length
-        ? `<label class="bloc">${part ? 'Bibliographie générale du livre' : 'Bibliographie'} <span class="petit">(une référence par ligne${part ? ' ; pour la mettre dans ce chapitre, déplacez les lignes dans le cadre au-dessus' : ''})</span>
-        <textarea name="bibliographie" rows="5">${esc((book.bibliographie || []).join('\n'))}</textarea></label>`
-        : ''}
-    </fieldset>
-    ${withFiche ? `<label class="bloc">Accroche (une phrase)<textarea name="accroche" rows="2">${esc(f.accroche)}</textarea></label>
+    <label class="bloc">Accroche (une phrase)<textarea name="accroche" rows="2">${esc(f.accroche)}</textarea></label>
     <label class="bloc">Résumé <span class="petit">(une ligne vide entre les paragraphes)</span>
       <textarea name="resume" rows="10">${esc(f.resume.join('\n\n'))}</textarea></label>
     ${Object.entries(LISTS)
@@ -98,37 +77,82 @@ export async function renderModifier(view, params) {
       )
       .join('')}
     <label class="bloc">À retenir<textarea name="a_retenir" rows="4">${esc(f.a_retenir)}</textarea></label>
-    <label class="bloc">Pour qui ?<textarea name="pour_qui" rows="3">${esc(f.pour_qui)}</textarea></label>` : ''}
+    <label class="bloc">Pour qui ?<textarea name="pour_qui" rows="3">${esc(f.pour_qui)}</textarea></label>
+    <details class="plus-champs">
+      <summary>Plus de réglages (partie du livre, genre, bibliographie du chapitre)</summary>
+      <div class="champs">
+        <label>Partie du livre <span class="petit">(facultatif, par exemple « Première partie. Les origines »)</span><input name="partie" list="parties-livre" value="${esc(f.partie)}" autocomplete="off"></label>
+        <datalist id="parties-livre">${[...new Set(parts.map((p) => p.fiche?.partie).filter(Boolean))].map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+        <label>Genre<input name="genre" value="${esc(f.genre)}"></label>
+      </div>
+      <label class="bloc">Bibliographie de ce chapitre <span class="petit">(une référence par ligne ; au verso de la fiche A4)</span>
+        <textarea name="bibliographieChapitre" rows="5">${esc((part.bibliographie || []).join('\n'))}</textarea></label>
+    </details>`;
+
+  // Informations du livre (sans fiche terminée, ou « Informations du livre ») : titre, auteur, notice, couverture.
+  const bookHtml = () => `<h1>Informations du livre « ${esc(book.title)} »</h1>
+    ${parts.length > 1 ? '<p class="petit">Le titre, l’auteur, la date et la notice sont communs à toutes les fiches de ce livre.</p>' : ''}
+    <div class="champs">
+      <label>Titre<input name="title" required value="${esc(book.title)}"></label>
+      <label>Auteur<input name="author" value="${esc(book.author)}"></label>
+      <label>Date de parution<input name="pubDate" value="${esc(book.pubDate)}"></label>
+      <label class="bloc">Thèmes <span class="petit">(séparés par des virgules, par exemple « Économie, Histoire » ; pour trier et retrouver vos livres)</span>
+        <input name="themes" value="${esc((book.themes || []).join(', '))}" autocomplete="off">
+        ${known.length ? `<span class="themes-choix" aria-label="Thèmes déjà utilisés">${known
+          .map((t) => `<button type="button" class="theme" data-ajout-theme="${esc(t)}">+ ${esc(t)}</button>`)
+          .join('')}</span>` : ''}</label>
+    </div>
+    <fieldset>
+      <legend>Informations sur le livre <span class="petit">(page de présentation, pas dans les fiches ; facultatif)</span></legend>
+      ${remplirHtml()}
+      ${couvertureHtml()}
+      <div class="champs">
+        ${NOTICE_FIELDS.map(([k, l]) => `<label>${l}<input name="${k}" value="${esc(book[k])}"${k === 'isbn' ? ' inputmode="numeric"' : ''}></label>`).join('')}
+      </div>
+      ${part ? `<label class="bloc">Bibliographie de ce chapitre <span class="petit">(une référence par ligne ; au verso de la fiche A4 de ce chapitre)</span>
+        <textarea name="bibliographieChapitre" rows="5">${esc((part.bibliographie || []).join('\n'))}</textarea></label>` : ''}
+      ${!part || book.bibliographie?.length
+        ? `<label class="bloc">${part ? 'Bibliographie générale du livre' : 'Bibliographie'} <span class="petit">(une référence par ligne${part ? ' ; pour la mettre dans ce chapitre, déplacez les lignes dans le cadre au-dessus' : ''})</span>
+        <textarea name="bibliographie" rows="5">${esc((book.bibliographie || []).join('\n'))}</textarea></label>`
+        : ''}
+    </fieldset>`;
+
+  const back = '#/?ch=' + book.id + (part ? '&fi=' + part.id : '');
+  view.innerHTML = `<form class="page modifier" id="form">
+    ${withFiche ? ficheHtml() : bookHtml()}
     <div class="rangee collante">
-      <a class="btn" href="#/?ch=${esc(book.id)}${part ? `&fi=${esc(part.id)}` : ''}">Annuler</a>
+      <a class="btn" href="${esc(back)}">Annuler</a>
       <button class="btn primaire" type="submit">Enregistrer</button>
     </div>
   </form>`;
 
   const form = $('#form', view);
 
-  // --- Couverture ---
-  const couv = wireCouverture(form, {
-    initial: book.cover ? { cover: book.cover, coverRatio: book.coverRatio } : null,
-    isbn: () => form.elements.isbn.value,
-    label: () => ({ title: form.elements.title.value || book.title, author: form.elements.author.value }),
-  });
-  form.elements.title.addEventListener('input', () => couv.refresh());
-  form.elements.author.addEventListener('input', () => couv.refresh());
+  if (!withFiche) {
+    // --- Couverture ---
+    const couv = wireCouverture(form, {
+      initial: book.cover ? { cover: book.cover, coverRatio: book.coverRatio } : null,
+      isbn: () => form.elements.isbn.value,
+      label: () => ({ title: form.elements.title.value || book.title, author: form.elements.author.value }),
+    });
+    form.elements.title.addEventListener('input', () => couv.refresh());
+    form.elements.author.addEventListener('input', () => couv.refresh());
 
-  wireRemplir(form, {
-    field: (k) => form.elements[k],
-    context: () => ({ title: form.elements.title.value, author: form.elements.author.value }),
-    // Après « Remplir automatiquement » : chercher aussi la couverture s'il n'y en a pas.
-    onChange: () => !couv.get() && couv.search(true),
-  });
-  // Entrée dans la case « lien ou ISBN » : lancer la recherche, pas enregistrer le formulaire.
-  $('#remplir-source', form).addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      $('#remplir-btn', form).click();
-    }
-  });
+    wireRemplir(form, {
+      field: (k) => form.elements[k],
+      context: () => ({ title: form.elements.title.value, author: form.elements.author.value }),
+      // Après « Remplir automatiquement » : chercher aussi la couverture s'il n'y en a pas.
+      onChange: () => !couv.get() && couv.search(true),
+    });
+    // Entrée dans la case « lien ou ISBN » : lancer la recherche, pas enregistrer le formulaire.
+    $('#remplir-source', form).addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        $('#remplir-btn', form).click();
+      }
+    });
+    form.couv = couv;
+  }
   form.addEventListener('click', (e) => {
     const th = e.target.closest('[data-ajout-theme]');
     if (th) {
@@ -152,20 +176,20 @@ export async function renderModifier(view, params) {
     const val = (n) => form.elements[n].value.trim();
     // Liste « une référence par ligne » (undefined si le cadre n'est pas affiché).
     const lines = (n) => form.elements[n]?.value.split('\n').map((s) => s.trim()).filter(Boolean);
-    const bookFields = {
-      ...book,
-      title: val('title') || book.title,
-      author: val('author'),
-      pubDate: val('pubDate'),
-      themes: parseThemes(val('themes')),
-      ...Object.fromEntries(NOTICE_FIELDS.map(([k]) => [k, val(k)])),
-      bibliographie: lines('bibliographie') ?? book.bibliographie ?? [],
-      cover: couv.get()?.cover || '',
-      coverRatio: couv.get()?.coverRatio || 0,
-    };
     const chap = part ? { bibliographie: lines('bibliographieChapitre') ?? part.bibliographie ?? [] } : {};
-    const back = '#/?ch=' + book.id + (part ? '&fi=' + part.id : '');
     if (!withFiche) {
+      const couv = form.couv;
+      const bookFields = {
+        ...book,
+        title: val('title') || book.title,
+        author: val('author'),
+        pubDate: val('pubDate'),
+        themes: parseThemes(val('themes')),
+        ...Object.fromEntries(NOTICE_FIELDS.map(([k]) => [k, val(k)])),
+        bibliographie: lines('bibliographie') ?? book.bibliographie ?? [],
+        cover: couv.get()?.cover || '',
+        coverRatio: couv.get()?.coverRatio || 0,
+      };
       await saveBook(part ? withPart(bookFields, { ...part, ...chap }) : bookFields);
       toast('Modifications enregistrées ✓', 'ok');
       location.hash = back;
@@ -191,7 +215,7 @@ export async function renderModifier(view, params) {
     }
     fiche.citations = fiche.citations.map((c) => ({ ...c, texte: stripQuotes(c.texte) }));
     checkCitations(fiche, part.passages);
-    await saveBook(withPart(bookFields, { ...part, ...chap, fiche, ficheEditedByHand: true }));
+    await saveBook(withPart(book, { ...part, ...chap, fiche, ficheEditedByHand: true }));
     toast('Modifications enregistrées ✓', 'ok');
     location.hash = back;
   });

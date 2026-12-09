@@ -4,7 +4,7 @@ import { parseClippings, parseTitleLine } from '../src/clippings.js';
 import { parseAnswer, checkCitations, buildPrompt, buildNoticePrompt } from '../src/prompt.js';
 import { applyNotice } from '../src/notice.js';
 import { mergeBackup } from '../src/sync.js';
-import { chapterOf, flatten, mergeParts, normalizeBook, partsOf, readyFiches, withPart, withoutPart } from '../src/fiches.js';
+import { chapterIndex, chapterOf, flatten, mergeParts, normalizeBook, partsOf, readyFiches, withPart, withoutPart } from '../src/fiches.js';
 import { mergePassages, splitPassages, yearOf } from '../src/util.js';
 
 const CLIPPINGS = `﻿Madame Bovary (French Edition) (Flaubert, Gustave)
@@ -207,6 +207,14 @@ test('chaque fiche d’un livre est un chapitre, numéroté dans l’ordre', () 
   assert.deepEqual(chapterOf({ chapitre: 'CHAPITRE IV – La crise' }, 0, 1), { num: '4', titre: 'La crise', label: 'Chapitre 4' });
   // Une seule fiche sans titre de chapitre : elle résume tout le livre, pas de « Chapitre 1 ».
   assert.equal(chapterOf({ chapitre: '' }, 0, 1).label, '');
+
+  // Introduction, conclusion… : pas de numéro, et les chapitres suivants ne la comptent pas.
+  assert.deepEqual(chapterOf({ chapitre: 'Introduction : Un monde à découvrir' }, 0, 3), { num: '', titre: 'Un monde à découvrir', label: 'Introduction' });
+  assert.deepEqual(chapterOf({ chapitre: 'ÉPILOGUE' }, 2, 3), { num: '', titre: '', label: 'Épilogue' });
+  assert.equal(chapterOf({ chapitre: 'Introductions multiples' }, 0, 2).label, 'Chapitre 1');
+  assert.equal(chapterOf({ chapitre: 'Conclusion. Ce que les livres nous apprennent' }, 3, 4).titre, 'Ce que les livres nous apprennent');
+  const parts = [{ fiche: { chapitre: 'Introduction' } }, { fiche: { chapitre: 'Les sens' } }, { fiche: { chapitre: 'La vue' } }];
+  assert.deepEqual(parts.map((p, i) => chapterOf(p.fiche, chapterIndex(parts, i), 3).label), ['Introduction', 'Chapitre 1', 'Chapitre 2']);
 });
 
 test('parties du livre : lecture de la ligne PARTIE et de ses différentes formes', async () => {

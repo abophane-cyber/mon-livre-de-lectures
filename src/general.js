@@ -1,7 +1,7 @@
 // Résumé général d'un livre : une synthèse de toutes ses fiches (chapitres), sur un nombre de pages
 // choisi. Demande à coller dans l'IA, puis lecture de sa réponse. Fonctions pures (testables).
 import { CONSIGNE_NEUTRE, ficheAsText } from './prompt.js';
-import { chapterOf, partsOf } from './fiches.js';
+import { chapterIndex, chapterOf, partsOf } from './fiches.js';
 import { normalize } from './util.js';
 
 /**
@@ -43,7 +43,7 @@ export function buildGeneralPrompt(book, pages) {
   const langue = book.lang || 'français';
   const fiches = done
     .map(({ p, i }) => {
-      const ch = chapterOf(p.fiche, i, parts.length);
+      const ch = chapterOf(p.fiche, chapterIndex(parts, i), parts.length);
       const titre = [ch.label || `Fiche ${i + 1}`, ch.titre].filter(Boolean).join(' : ');
       const partie = p.fiche.partie ? ` (${p.fiche.partie})` : '';
       return `=== ${titre}${partie} ===\n${ficheAsText(p.fiche).replace(/^PARTIE :.*\n/, '').replace(/^CHAPITRE :.*\n(GENRE :.*\n)?\n?/, '')}`;

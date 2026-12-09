@@ -1,6 +1,6 @@
 // Vue « Mon livre » : sommaire puis toutes les fiches, comme un livre.
 import { deleteBook, getOrder, getSettings, liveBooks, saveBook, setOrder } from '../db.js';
-import { chapterOf, flatten, isComplete, partOf, partsOf, readyFiches, withoutPart } from '../fiches.js';
+import { chapterIndex, chapterOf, flatten, isComplete, partOf, partsOf, readyFiches, withoutPart } from '../fiches.js';
 import { SORTS, allThemes, hasTheme, searchBook, sortBooks, themesOf } from '../books.js';
 import { buildFixPrompt } from '../prompt.js';
 import { NOTICE_FIELDS } from '../notice.js';
@@ -206,7 +206,7 @@ function renderNotice(book) {
 function renderPart(book, part, i, n) {
   const fb = flatten(book, part);
   const q = `${esc(book.id)}?f=${esc(part.id)}`;
-  const ch = chapterOf(part.fiche, i, n);
+  const ch = chapterOf(part.fiche, i, n); // i : rang parmi les chapitres (voir renderParts)
   const body = part.fiche
     ? renderFiche(fb)
     : `<div class="attente"><p>Cette fiche attend encore son résumé${part.passages?.length ? ' (texte enregistré)' : ''}.</p>
@@ -253,7 +253,7 @@ function partStarts(parts) {
 function renderParts(book, parts) {
   const starts = partStarts(parts);
   return parts
-    .map((p, i) => `${starts[i] ? `<h3 class="partie-livre">${partHeading(starts[i])}</h3>` : ''}${renderPart(book, p, i, parts.length)}`)
+    .map((p, i) => `${starts[i] ? `<h3 class="partie-livre">${partHeading(starts[i])}</h3>` : ''}${renderPart(book, p, chapterIndex(parts, i), parts.length)}`)
     .join('');
 }
 
@@ -261,7 +261,7 @@ function renderParts(book, parts) {
 function tocChapters(book) {
   const parts = partsOf(book);
   const items = parts
-    .map((p, i) => ({ p, ch: chapterOf(p.fiche, i, parts.length) }))
+    .map((p, i) => ({ p, ch: chapterOf(p.fiche, chapterIndex(parts, i), parts.length) }))
     .filter(({ ch }) => ch.label);
   if (!items.length) return '';
   const starts = new Map(partStarts(parts).map((pt, i) => [parts[i].id, pt]));
