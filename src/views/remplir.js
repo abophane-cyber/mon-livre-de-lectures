@@ -49,11 +49,15 @@ export function wireRemplir(root, { field, context, onChange = () => {} }) {
     }
     // On ne remplace jamais ce qui est déjà écrit.
     const filled = [];
-    for (const [k, label] of NOTICE_FIELDS) {
+    // Titre, auteur et date du livre (s'ils sont vides), puis la notice.
+    const BOOK_FIELDS = [['title', 'Titre'], ['author', 'Auteur'], ['pubDate', 'Date de parution']];
+    for (const [k, label] of [...BOOK_FIELDS, ...NOTICE_FIELDS]) {
       const input = field(k);
       const val = res.notice[k];
       if (input && val && !input.value.trim()) {
         input.value = val;
+        // Prévient la vue (aperçu de la couverture, brouillon…).
+        input.dispatchEvent(new Event('input', { bubbles: true }));
         // Surligne quelques secondes les cases qui viennent d'être remplies.
         input.classList.add('vient-rempli');
         setTimeout(() => input.classList.remove('vient-rempli'), 4000);

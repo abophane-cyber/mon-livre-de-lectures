@@ -21,7 +21,7 @@ const csp = (native) => [
   // Vidéo de fond d'écran choisie dans Réglages (fichier gardé sur l'appareil).
   "media-src 'self' blob:",
   "font-src 'self'",
-  `connect-src 'self'${native ? ` ${SITE}` : ''} https://catalogue.bnf.fr https://openlibrary.org https://www.googleapis.com https://covers.openlibrary.org https://archive.org https://*.archive.org https://m.media-amazon.com`,
+  `connect-src 'self'${native ? ` ${SITE}` : ''} https://catalogue.bnf.fr https://openlibrary.org https://www.googleapis.com https://covers.openlibrary.org https://archive.org https://*.archive.org https://m.media-amazon.com https://wsrv.nl`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",

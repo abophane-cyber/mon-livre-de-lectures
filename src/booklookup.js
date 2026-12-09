@@ -1,5 +1,6 @@
 // Remplissage automatique de la notice (éditeur, collection, pages…) à partir d'un ISBN,
-// d'un lien vers une librairie en ligne (Amazon, Decitre…) ou du titre et de l'auteur.
+// d'un lien vers une librairie en ligne (Amazon, Fnac…) ou du titre et de l'auteur.
+// Donne aussi le titre, l'auteur et l'année de première parution, pour remplir les cases encore vides.
 // Sources gratuites et ouvertes : la BnF (la plus complète pour les livres français),
 // Open Library et Google Books. Seuls l'ISBN, ou le titre et
 // l'auteur, sont envoyés ; aucune fiche ni aucun texte du livre.
@@ -27,6 +28,15 @@ export function isbn10to13(s) {
   return core + ((10 - (sum % 10)) % 10);
 }
 
+/** ISBN-13 en 978… → ISBN-10 ('' pour les 979…, qui n'en ont pas). */
+export function isbn13to10(s) {
+  const d = digits(s);
+  if (!/^978\d{10}$/.test(d)) return '';
+  const body = d.slice(3, 12);
+  const c = (11 - ([...body].reduce((acc, x, i) => acc + Number(x) * (10 - i), 0) % 11)) % 11;
+  return body + (c === 10 ? 'X' : String(c));
+}
+
 /** ISBN-13 sans tirets, ou '' si le texte n'est pas un ISBN valable. */
 export function normalizeIsbn(s) {
   if (isValidIsbn13(s)) return digits(s);
@@ -36,7 +46,7 @@ export function normalizeIsbn(s) {
 
 /**
  * Trouve un ISBN dans ce que l'utilisateur a collé : un ISBN (10 ou 13 chiffres, avec ou sans
- * tirets) ou un lien (Amazon : …/dp/2070360024, Decitre, Cultura, Leslibraires…).
+ * tirets) ou un lien (Amazon : …/dp/2070360024, Fnac, Cultura, Leslibraires…).
  * Renvoie { isbn } ou { error }.
  */
 export function extractIsbn(input) {
@@ -56,7 +66,7 @@ export function extractIsbn(input) {
     return { error: "Ce lien Amazon est celui d'un livre Kindle : il ne contient pas d'ISBN. Tapez plutôt l'ISBN du livre papier, ou videz la case pour chercher avec le titre et l'auteur." };
   }
   if (/^[a-z]+:\/\//i.test(text) || /^www\./i.test(text)) {
-    return { error: "Ce lien ne contient pas d'ISBN. Essayez un lien Amazon (livre papier) ou Decitre, tapez l'ISBN, ou videz la case pour chercher avec le titre et l'auteur." };
+    return { error: "Ce lien ne contient pas d'ISBN. Tapez plutôt l'ISBN (au dos du livre, à côté du code-barres), ou videz la case pour chercher avec le titre et l'auteur." };
   }
   return { error: "Ce n'est pas un ISBN valable (10 ou 13 chiffres). Vérifiez-le, ou videz la case pour chercher avec le titre et l'auteur." };
 }
@@ -68,6 +78,8 @@ const yearOf = (s) => (String(s || '').match(/\b(1[5-9]\d\d|20\d\d)\b/) || [])[0
 export function fromOpenLibrary(ed) {
   if (!ed || typeof ed !== 'object') return {};
   const out = {};
+  const title = clean(ed.title);
+  if (title) out.title = title;
   const publisher = clean(ed.publishers?.[0]);
   if (publisher) out.editeur = publisher;
   const series = clean(ed.series?.[0]).replace(/^collection\s+/i, '').replace(/[\s;,.]+$/, '');
@@ -94,6 +106,10 @@ export function fromOpenLibrary(ed) {
 export function fromGoogleBooks(info) {
   if (!info || typeof info !== 'object') return {};
   const out = {};
+  const title = clean(info.title);
+  if (title) out.title = title;
+  const authors = (info.authors || []).map(clean).filter(Boolean).join(', ');
+  if (authors) out.author = authors;
   const publisher = clean(info.publisher);
   if (publisher) out.editeur = publisher;
   const year = yearOf(info.publishedDate);
@@ -138,6 +154,18 @@ export function parseBnf(xml) {
 export function fromBnf(rec) {
   if (!rec) return {};
   const out = {};
+  // « Un monde immense : comment les animaux… / Ed Yong ; traduit… » → « Un monde immense ».
+  const title = clean((rec.title?.[0] || '').split(' / ')[0].split(/\s+:\s+/)[0].replace(/\s*\([^)]*[ée]d\.?\)\s*$/i, ''));
+  if (title) out.title = title;
+  // « Yong, Ed (Auteur du texte) » ou « Yong, Ed. Auteur du texte » → « Ed Yong ».
+  const authors = (rec.creator || [])
+    .map((c) => clean(c.replace(/\s*\([^)]*\)/g, ' ').replace(/\.\s+(Auteur|Autrice|Illustrat|Éditeur|Directeur).*$/i, '')))
+    .map((c) => {
+      const m = c.match(/^([^,]+),\s*(.+)$/);
+      return m ? `${m[2]} ${m[1]}` : c;
+    })
+    .filter(Boolean);
+  if (authors.length) out.author = [...new Set(authors)].join(', ');
   const publisher = clean((rec.publisher?.[0] || '').replace(/\s*\([^)]*\)\s*$/, ''));
   if (publisher) out.editeur = publisher;
   const coll = (rec.description || []).map((d) => d.match(/^Collection\s*:\s*(.+)$/i)?.[1]).find(Boolean);
@@ -180,14 +208,25 @@ const bnfUrl = (cql, max) =>
   `${BNF}?version=1.2&operation=searchRetrieve&recordSchema=dublincore&maximumRecords=${max}&query=${encodeURIComponent(cql)}`;
 const cqlText = (s) => s.replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim();
 
-async function byIsbn(isbn, fetchJson) {
-  const [bnf, ol, gb] = await Promise.all([
-    fetchJson(bnfUrl(`bib.isbn adj "${isbn}"`, 5)),
+async function byIsbn(isbn, fetchJson, guessYear = true) {
+  const [bnf, ol, ols, gb] = await Promise.all([
+    // Les livres d'avant 2007 sont souvent rangés à la BnF sous leur ISBN à 10 chiffres.
+    fetchJson(bnfUrl(`bib.isbn any "${[isbn, isbn13to10(isbn)].filter(Boolean).join(' ')}"`, 5)),
     fetchJson(`${OL}/isbn/${isbn}.json`),
+    // L'édition Open Library ne donne pas le nom de l'auteur : la recherche, si.
+    fetchJson(`${OL}/search.json?isbn=${isbn}&fields=author_name,first_publish_year&limit=1`),
+    // Google Books refuse souvent (quota épuisé sans clé) : il ne sert que s'il répond.
     fetchJson(`${GB}?q=isbn:${isbn}&maxResults=1`),
   ]);
+  const doc = ols?.docs?.[0];
+  // Date de parution : celle de la première édition (l'année de l'édition en poche ne convient pas).
+  const fromOlSearch = doc ? { author: clean((doc.author_name || []).join(', ')), pubDate: clean(doc.first_publish_year) } : {};
   // La BnF a souvent deux notices pour un même livre (annonce et notice définitive) : on les combine.
-  return mergeNotices(...parseBnf(bnf).map(fromBnf), fromOpenLibrary(ol), fromGoogleBooks(gb?.items?.[0]?.volumeInfo), { isbn });
+  const n = mergeNotices(...parseBnf(bnf).map(fromBnf), fromOpenLibrary(ol), fromOlSearch, fromGoogleBooks(gb?.items?.[0]?.volumeInfo), { isbn });
+  // Première parution inconnue : l'année de cette édition, faute de mieux.
+  // (pas après une recherche par titre : l'édition trouvée est souvent une réédition récente).
+  if (guessYear && !n.pubDate && yearOf(n.edition)) n.pubDate = yearOf(n.edition);
+  return n;
 }
 
 async function byTitle(title, author, fetchJson) {
@@ -203,11 +242,11 @@ async function byTitle(title, author, fetchJson) {
   // Une édition avec ISBN et éditeur, de préférence.
   const best = items.find((i) => fromGoogleBooks(i).isbn && i.publisher) || items.find((i) => fromGoogleBooks(i).isbn) || items[0];
   const fromGb = fromGoogleBooks(best);
-  if (fromGb.isbn) return mergeNotices(await byIsbn(fromGb.isbn, fetchJson), fromGb);
+  if (fromGb.isbn) return mergeNotices(await byIsbn(fromGb.isbn, fetchJson, false), fromGb);
   // BnF : l'édition la plus récente qui a un ISBN.
   const recent = parseBnf(bnf).map(fromBnf).filter((n) => n.isbn)
     .sort((a, b) => (yearOf(b.edition) || 0) - (yearOf(a.edition) || 0))[0];
-  if (recent) return mergeNotices(await byIsbn(recent.isbn, fetchJson), recent);
+  if (recent) return mergeNotices(await byIsbn(recent.isbn, fetchJson, false), recent);
   // Dernier recours : Open Library.
   const olQuery = `title:"${title.replace(/"/g, ' ')}"${author ? ` author:(${author.replace(/[()"]/g, ' ')})` : ''} language:fre`;
   const ol = await fetchJson(`${OL}/search.json?q=${encodeURIComponent(olQuery)}&limit=1&fields=key,editions,editions.key`);

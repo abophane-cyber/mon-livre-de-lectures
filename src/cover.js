@@ -1,7 +1,10 @@
-// Couverture du livre : trouvée par l'ISBN dans les images d'Amazon (très complètes pour les livres
-// français), sinon dans Open Library (seul l'ISBN est envoyé),
-// ou choisie par l'utilisateur (photo, image enregistrée). Elle est réduite puis gardée
+// Couverture du livre : trouvée par l'ISBN dans les images d'Amazon (livres en 978…), puis dans
+// la banque d'images des librairies françaises (epagine, qui connaît aussi les ISBN en 979…),
+// puis dans Open Library ; ou choisie par l'utilisateur (photo, image enregistrée).
+// Seul l'ISBN est envoyé. Les images d'epagine passent par wsrv.nl (relais d'images libre et
+// gratuit) : sans lui, le navigateur refuse de les lire. La couverture est réduite puis gardée
 // dans le livre (image JPEG), pour marcher hors connexion et dans les sauvegardes.
+import { normalizeIsbn } from './booklookup.js';
 
 const MAX_H = 1000;
 const MAX_W = 700;
@@ -39,14 +42,14 @@ export function isbn10(isbn) {
 }
 
 /** Télécharge une image ; null si absente (Amazon renvoie une petite image vide quand il n'a rien). */
-async function tryImage(url) {
+async function tryImage(url, types = /^image\/(jpeg|png|webp)$/) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
     const res = await fetch(url, { signal: ctrl.signal, referrerPolicy: 'no-referrer', credentials: 'omit' });
     if (!res.ok) return null;
     const blob = await res.blob();
-    if (!/^image\/(jpeg|png|webp)$/.test(blob.type) || blob.size < 1500) return null;
+    if (!types.test(blob.type) || blob.size < 1500) return null;
     return await blobToCover(blob);
   } catch {
     return null;
@@ -60,6 +63,9 @@ export async function fetchCover(isbn) {
   const id = String(isbn || '').replace(/[^0-9X]/gi, '');
   if (!/^(\d{9}[\dX]|\d{13})$/i.test(id)) return null;
   const i10 = isbn10(id);
+  const i13 = normalizeIsbn(id);
   return (i10 && (await tryImage(`https://m.media-amazon.com/images/P/${i10}.01.LZZZZZZZ.jpg`))) ||
+    // epagine : sans couverture, il renvoie une petite image PNG grise → on n'accepte que le JPEG.
+    (i13 && (await tryImage(`https://wsrv.nl/?url=${encodeURIComponent(`images.epagine.fr/${i13.slice(-3)}/${i13}_1_75.jpg`)}`, /^image\/jpeg$/))) ||
     (await tryImage(`https://covers.openlibrary.org/b/isbn/${id}-L.jpg?default=false`));
 }

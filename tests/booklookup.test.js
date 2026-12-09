@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractIsbn, fromBnf, fromOpenLibrary, parseBnf, lookupBook, mergeNotices, normalizeIsbn } from '../src/booklookup.js';
+import { extractIsbn, fromBnf, isbn13to10, fromOpenLibrary, parseBnf, lookupBook, mergeNotices, normalizeIsbn } from '../src/booklookup.js';
 
 test('ISBN 10 et 13, avec ou sans tirets', () => {
   assert.equal(normalizeIsbn('2070360024'), '9782070360024');
@@ -17,6 +17,12 @@ test('ISBN trouvé dans un lien', () => {
   assert.match(extractIsbn('https://www.amazon.fr/dp/B0CXYZ1234').error, /Kindle/);
   assert.match(extractIsbn('https://www.fnac.com/a123456/livre').error, /ne contient pas/);
   assert.match(extractIsbn('12345').error, /pas un ISBN/);
+});
+
+test('ISBN-13 vers ISBN-10', () => {
+  assert.equal(isbn13to10('978-2-07-036002-4'), '2070360024');
+  assert.equal(isbn13to10('9780306406157'), '0306406152');
+  assert.equal(isbn13to10('9791020924704'), '');
 });
 
 test('Notice Open Library', () => {
@@ -63,9 +69,18 @@ test('Notices BnF (Dublin Core) : deux notices combinées', async () => {
     <srw:record><dc:title>Riches ensemble !</dc:title><dc:publisher>Seuil (Paris cedex 19)</dc:publisher><dc:date>2026</dc:date>
     <dc:identifier>ISBN 9782021611014</dc:identifier><dc:format>1 volume 219 p ; 21 cm</dc:format></srw:record></srw:records>`;
   const r = await lookupBook({ query: '978-2021611014' }, async (url) => (url.includes('bnf.fr') ? xml : null));
-  assert.deepEqual(r.notice, { editeur: 'Seuil', collection: 'Documents', edition: 'Documents, 2026', pages: '219', isbn: '9782021611014' });
+  assert.deepEqual(r.notice, { title: 'Riches ensemble !', editeur: 'Seuil', collection: 'Documents', edition: 'Documents, 2026', pubDate: '2026', pages: '219', isbn: '9782021611014' });
   const [sapiens] = parseBnf(`<srw:record><dc:title>Sapiens / Yuval Noah Harari ; traduit de l'anglais par Pierre-Emmanuel Dauzat</dc:title></srw:record>`);
   assert.equal(fromBnf(sapiens).traduction, "traduit de l'anglais par Pierre-Emmanuel Dauzat");
   const [other] = parseBnf(`<srw:record><dc:contributor>Dauzat, Pierre-Emmanuel (1958-....). Traducteur</dc:contributor></srw:record>`);
   assert.equal(fromBnf(other).traduction, 'traduit par Pierre-Emmanuel Dauzat');
+  // Titre (sans sous-titre ni mention d'auteur) et auteur remis dans l'ordre « Prénom Nom ».
+  const [yong] = parseBnf(`<srw:record><dc:title>Un monde immense : comment les animaux perçoivent le monde / Ed Yong ; traduit de l'anglais (États-Unis) par Corinne Smith</dc:title>
+    <dc:creator>Yong, Ed. Auteur du texte / Autrice du texte</dc:creator></srw:record>`);
+  assert.equal(fromBnf(yong).title, 'Un monde immense');
+  assert.equal(fromBnf(yong).author, 'Ed Yong');
+  const [yong2] = parseBnf(`<srw:record><dc:title>Un monde immense : comment les animaux perçoivent le monde (Nouvelle éd.)</dc:title><dc:creator>Yong, Ed (Auteur du texte)</dc:creator></srw:record>`);
+  assert.deepEqual([fromBnf(yong2).title, fromBnf(yong2).author], ['Un monde immense', 'Ed Yong']);
+  const [camus] = parseBnf(`<srw:record><dc:creator>Camus, Albert (1913-1960). Auteur du texte</dc:creator></srw:record>`);
+  assert.equal(fromBnf(camus).author, 'Albert Camus');
 });
