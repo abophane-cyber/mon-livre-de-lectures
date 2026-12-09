@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "1.9",
-  "notes": "Longs chapitres : cochez « Chapitre long », envoyez toutes les captures une fois ; ChatGPT découpe le chapitre en sections, puis fait une fiche par section, rangées sous le chapitre.",
-  "url": "https://github.com/abophane-cyber/mon-livre-de-lectures/releases/download/apk-v10/Mon-livre-de-lectures.apk"
+  "versionCode": 11,
+  "versionName": "1.10",
+  "notes": "Chapitre long : le découpage de ChatGPT est reconnu même quand le copier-coller change les numéros en puces.",
+  "url": "https://github.com/abophane-cyber/mon-livre-de-lectures/releases/download/apk-v11/Mon-livre-de-lectures.apk"
 }
