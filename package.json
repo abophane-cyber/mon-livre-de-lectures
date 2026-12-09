@@ -1,6 +1,6 @@
 {
   "name": "mon-livre-de-lectures",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "Transforme mes surlignements Kindle en fiches de lecture",
   "scripts": {
     "dev": "vite --host",
