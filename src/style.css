@@ -574,6 +574,8 @@ body[data-couleur='general']    { --accent: var(--c-general);    --accent-fort: 
 .plus-menu {
   display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;
   padding: 10px; background: var(--papier); border: 1px solid var(--filet); border-radius: var(--rayon);
+  /* En descendant jusqu'au menu, le laisser au-dessus de la barre d'onglets du bas. */
+  scroll-margin-bottom: 96px;
 }
 
 /* Rappel de sauvegarde : discret */

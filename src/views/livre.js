@@ -135,6 +135,14 @@ const plusMenu = (items) =>
     ? `<details class="plus"><summary class="btn" aria-label="Plus d’actions">⋯ Plus</summary><div class="plus-menu">${items.filter(Boolean).join('')}</div></details>`
     : '';
 
+// Menu « ⋯ Plus » ouvert en bas de l'écran (ou de la fenêtre de lecture) : la page descend
+// toute seule pour montrer ses boutons. « toggle » ne remonte pas : écouté en phase de capture.
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!d.matches?.('details.plus') || !d.open) return;
+  requestAnimationFrame(() => d.querySelector('.plus-menu')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+}, true);
+
 /** Le contenu d'une fiche (book = livre « aplati » sur cette fiche). */
 function renderFiche(book) {
   const f = book.fiche;
