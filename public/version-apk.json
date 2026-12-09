@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.6",
-  "notes": "Ajouter la suite d'un chapitre (plus de 10 captures) : la fiche est complétée, avec le même titre, sans répéter les idées, notions et références déjà là ; bouton renommé « Ajouter la suite (nouvelles captures) ».",
-  "url": "https://github.com/abophane-cyber/mon-livre-de-lectures/releases/download/apk-v7/Mon-livre-de-lectures.apk"
+  "versionCode": 8,
+  "versionName": "1.7",
+  "notes": "Menu « Plus » : la page descend toute seule pour montrer ses boutons.",
+  "url": "https://github.com/abophane-cyber/mon-livre-de-lectures/releases/download/apk-v8/Mon-livre-de-lectures.apk"
 }
