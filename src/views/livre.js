@@ -207,11 +207,12 @@ function renderInfos(book) {
 function renderAuteur(book) {
   const bio = String(book.auteurBio || '').trim();
   if (!bio) return '';
-  return `<div class="auteur-bio">
-    <p class="auteur-bio-titre">À propos de l'auteur</p>
+  // Replié au départ : seul le titre est visible ; une touche ouvre la présentation.
+  return `<details class="auteur-bio">
+    <summary class="auteur-bio-titre">À propos de l'auteur</summary>
     <p>${esc(bio)}</p>
     ${book.auteurBioSource ? `<button type="button" class="lien source-bio" data-action="source-auteur" data-id="${esc(book.id)}">Source : Wikipédia</button>` : ''}
-  </div>`;
+  </details>`;
 }
 
 /**
