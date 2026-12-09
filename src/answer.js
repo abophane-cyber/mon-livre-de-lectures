@@ -1,6 +1,7 @@
 // Lecture d'une réponse de Claude écrite en texte à titres (le format demandé),
 // avec ou sans les « # » (selon la façon dont elle a été copiée), avec du texte autour.
 import { normalize } from './util.js';
+import { isRubrique } from './fusion.js';
 
 /**
  * Rubriques reconnues, testées dans l'ordre sur le titre normalisé (sans accents, sans emoji, sans numéro).
@@ -277,11 +278,11 @@ export function parseTextAnswer(text) {
   if (buckets.chapitre) {
     const c = (paragraphs(buckets.chapitre)[0] || '').replace(/\.$/, '');
     // Ligne laissée vide, ou consigne du modèle recopiée telle quelle : pas de titre de chapitre.
-    if (c && !EMPTY_VALUE.test(c) && !/tel qu.il appara|laisse vide|ou rien|pas de (titre|chapitre)|aucun titre|^\[.*\]$/i.test(c)) data.chapitre = c;
+    if (c && !EMPTY_VALUE.test(c) && !isRubrique(c) && !/tel qu.il appara|laisse vide|ou rien|pas de (titre|chapitre)|aucun titre|^\[.*\]$/i.test(c)) data.chapitre = c;
   }
   if (buckets.partie) {
     const p = (paragraphs(buckets.partie)[0] || '').replace(/\.$/, '');
-    if (p && !EMPTY_VALUE.test(p) && !/tel qu.il appara|laisse vide|ou rien|pas de (titre|partie)|aucune? (titre|partie)|^\[.*\]$/i.test(p)) data.partie = p;
+    if (p && !EMPTY_VALUE.test(p) && !isRubrique(p) && !/tel qu.il appara|laisse vide|ou rien|pas de (titre|partie)|aucune? (titre|partie)|^\[.*\]$/i.test(p)) data.partie = p;
   }
   if (buckets.genre) data.genre = one('genre').replace(/\.$/, '');
   if (buckets.accroche) data.accroche = one('accroche');

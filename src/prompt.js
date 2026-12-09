@@ -140,7 +140,7 @@ d. Les captures de la bibliographie servent à la rubrique BIBLIOGRAPHIE (règle
 RÈGLES
 1. Garde tout l'essentiel du résumé du début : ne le raccourcis pas trop. Ajoute à la suite ce que racontent mes captures, dans l'ordre du chapitre, avec des transitions naturelles. Le lecteur ne doit pas voir que la fiche a été faite en deux fois. N'invente jamais rien.
 2. Rédige en ${langue}.
-3. Lignes PARTIE et CHAPITRE : garde les titres déjà indiqués ci-dessous (s'ils sont vides et que les captures montrent un titre de partie ou de chapitre, recopie-le exactement). Ne mets ni le titre du livre, ni l'auteur, ni la date dans le résumé.
+3. Lignes PARTIE, CHAPITRE et GENRE : recopie-les EXACTEMENT comme dans le résumé du début ci-dessous, chacune sur sa propre ligne (s'ils sont vides et que les captures montrent un titre de partie ou de chapitre, recopie-le exactement). N'y mets jamais « Résumé » ni un autre mot. Dans les idées clés, les notions et la bibliographie, ne répète pas ce qui est déjà dans le résumé du début. Ne mets ni le titre du livre, ni l'auteur, ni la date dans le résumé.
 4. Longueur (tout doit tenir sur une page A4) : résumé de ${L.resume}, plus 1 ou 2 paragraphes si la suite apporte beaucoup de choses nouvelles ; ${L.idees} à ${Number(L.idees) + 2} idées clés pour tout le chapitre (garde celles du début et ajoute celles de la suite), d’une phrase chacune ; ${L.notions} à ${Number(L.notions) + 2} notions principales (ou personnages principaux pour un roman) en une phrase courte.
 5. ${CONSIGNE_NEUTRE}
 6. Références bibliographiques (elles iront au verso de ma fiche, seulement s'il y en a). Pas de rubrique NOTICE (éditeur, ISBN…) : ces informations ne vont pas dans la fiche.

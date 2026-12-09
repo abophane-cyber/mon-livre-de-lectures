@@ -5,6 +5,7 @@ import { findBookByKey, getBook, saveBook } from '../db.js';
 import { parseClippings } from '../clippings.js';
 import { LANGUES, LONGUEURS, buildCapturesReminder, buildContinuationPrompt,buildFixPrompt, buildNoticePrompt, buildPrompt, checkCitations, parseAnswer } from '../prompt.js';
 import { applyNotice } from '../notice.js';
+import { mergeSuite } from '../fusion.js';
 import { canPaste, copyText, openExternal, pasteText } from '../download.js';
 import { NOTICE_FIELDS } from '../fichea4.js';
 import { flatten, newPart, partsOf, withPart } from '../fiches.js';
@@ -168,7 +169,7 @@ export async function renderAtelier(view, params) {
       </div>
       ${part?.fiche
         ? `<div class="notice-seule" id="bloc-suite">
-            <p class="petit"><strong>La suite du chapitre, avec d'autres captures ?</strong> (par exemple quand ${esc(ia.label)} n'accepte que 10 captures à la fois). Touchez ce bouton : la demande contient le résumé déjà fait. Dans <strong>une nouvelle conversation</strong> ${esc(ia.label)}, joignez les captures suivantes, collez la demande dans le même message, envoyez, puis recollez la réponse à l'étape 4. Vous obtiendrez une seule fiche A4 pour tout le chapitre (elle remplace celle-ci).</p>
+            <p class="petit"><strong>La suite du chapitre, avec d'autres captures ?</strong> (par exemple quand ${esc(ia.label)} n'accepte que 10 captures à la fois). Touchez ce bouton : la demande contient le résumé déjà fait. Dans <strong>une nouvelle conversation</strong> ${esc(ia.label)}, joignez les captures suivantes, collez la demande dans le même message, envoyez, puis recollez la réponse à l'étape 4. La suite s'ajoute à cette fiche : une seule fiche A4 pour tout le chapitre, avec le même titre, sans répéter les idées, notions et références déjà là. (Pour refaire tout le résumé à la place, utilisez plutôt le bouton « Copier la demande » ci-dessus.)</p>
             <button class="btn" id="copier-suite">Copier la demande « suite du chapitre »</button>
           </div>
           <div class="notice-seule">
@@ -489,9 +490,29 @@ export async function renderAtelier(view, params) {
     }
   }
 
+  // « Suite du chapitre » demandée pour cette fiche : la réponse sera ajoutée à la fiche, pas mise à sa place.
+  // Gardé dans le téléphone : l'appli est souvent rechargée au retour de ChatGPT.
+  const suiteKey = () => `mll:suite:${part?.id || ''}`;
+  const setSuite = (on) => {
+    try {
+      if (on && part) localStorage.setItem(suiteKey(), '1');
+      else localStorage.removeItem(suiteKey());
+    } catch {
+      /* stockage indisponible : la réponse remplacera la fiche, comme avant */
+    }
+  };
+  const isSuite = () => {
+    try {
+      return !!part && localStorage.getItem(suiteKey()) === '1';
+    } catch {
+      return false;
+    }
+  };
+
   $('#copier', view).addEventListener('click', async () => {
     const saved = await persist();
     if (!saved) return;
+    setSuite(false);
     await copyAndOpen(buildPrompt(saved), `Demande copiée ✓ Collez-la dans ${ia.label}, puis revenez ici avec la réponse.`);
   });
 
@@ -513,6 +534,7 @@ export async function renderAtelier(view, params) {
     if (!f.captures) $('#f-captures', view).click();
     const saved = await persist();
     if (!saved) return;
+    setSuite(true);
     await copyAndOpen(
       buildContinuationPrompt(saved),
       `Demande copiée ✓ Dans une nouvelle conversation ${ia.label} : joignez les captures suivantes, collez la demande, envoyez, puis recollez la réponse à l'étape 4.`,
@@ -574,7 +596,10 @@ export async function renderAtelier(view, params) {
       return;
     }
 
-    if (saved.fiche && saved.ficheEditedByHand &&
+    // Suite du chapitre : la fiche du début est gardée et complétée (titres gardés, rien en double).
+    const suite = isSuite() && !!saved.fiche;
+    if (suite) result.fiche = mergeSuite(saved.fiche, result.fiche);
+    if (!suite && saved.fiche && saved.ficheEditedByHand &&
       !confirm('Vous aviez modifié cette fiche à la main. La remplacer par cette nouvelle réponse ?')) return;
     // Passages recopiés par Claude depuis les captures d'écran : ajoutés à ceux de la fiche.
     const allPassages = mergePassages(saved.passages, result.passages);
@@ -589,6 +614,7 @@ export async function renderAtelier(view, params) {
       result.fiche.partie = part.fiche?.partie || before.find((p) => p.fiche?.partie)?.fiche.partie || '';
     }
     book = await saveBook(withPart({ ...book, ...patch }, { ...part, ...chap, passages: allPassages, fiche: result.fiche, ficheEditedByHand: false }));
+    setSuite(false);
     clearDraft(draftKey);
     saveStep(draftKey, 0);
     const lien = `#/?ch=${book.id}&fi=${part.id}`;

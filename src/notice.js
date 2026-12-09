@@ -1,4 +1,5 @@
 // Notice du livre (informations générales et page de présentation) et bibliographie.
+import { mergeBiblio } from './fusion.js';
 
 /** [clé, libellé, rempli par Claude depuis les captures ?] */
 export const NOTICE_FIELDS = [
@@ -43,11 +44,11 @@ export function applyNotice(book, notice = {}, bibliographie = []) {
     }
   }
   const current = Array.isArray(book.bibliographie) ? book.bibliographie : [];
-  const seen = new Set(current.map((x) => x.toLowerCase()));
-  const added = bibliographie.filter((x) => !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
-  if (added.length) {
-    patch.bibliographie = [...current, ...added];
-    changed += added.length;
+  // Une référence déjà là (même écrite un peu autrement) n'est pas ajoutée une deuxième fois.
+  const all = mergeBiblio(current, bibliographie);
+  if (all.length > current.length) {
+    patch.bibliographie = all;
+    changed += all.length - current.length;
   }
   return { patch, changed };
 }

@@ -225,7 +225,7 @@ function renderPart(book, part, i, n) {
       ${part.fiche ? `<button class="btn primaire" data-action="fichea4" data-id="${esc(book.id)}" data-fi="${esc(part.id)}">Fiche A4</button>` : ''}
       ${part.fiche ? `<a class="btn" href="#/modifier/${q}">Modifier le texte</a>` : ''}
       ${plusMenu([
-        part.fiche ? `<a class="btn" href="#/livre/${q}">Compléter (suite du chapitre) / refaire le résumé</a>` : '',
+        part.fiche ? `<a class="btn" href="#/livre/${q}">Ajouter la suite (nouvelles captures)</a>` : '',
         `<button class="btn danger" data-action="supprimer-fiche" data-id="${esc(book.id)}" data-fi="${esc(part.id)}">Supprimer cette fiche</button>`,
       ])}
     </div>
@@ -663,7 +663,7 @@ export async function renderLivre(view, params) {
     if (btn.dataset.action === 'corriger' && part?.fiche) {
       const bad = part.fiche.citations.filter((c) => c.introuvable).map((c) => c.texte);
       const ok = await copyText(buildFixPrompt({ badCitations: bad }));
-      toast(ok ? `Demande copiée. Collez-la dans la conversation ${currentIa().label} de ce livre, puis recollez la réponse dans « Compléter (suite du chapitre) / refaire le résumé ».` : 'La copie a échoué.', ok ? 'ok' : 'erreur', 8000);
+      toast(ok ? `Demande copiée. Collez-la dans la conversation ${currentIa().label} de ce livre, puis recollez la réponse dans « Ajouter la suite (nouvelles captures) ».` : 'La copie a échoué.', ok ? 'ok' : 'erreur', 8000);
     }
   };
 

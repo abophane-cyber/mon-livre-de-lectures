@@ -2,6 +2,7 @@
 // Le livre garde le titre, l'auteur, la notice et la bibliographie ; chaque fiche a son texte et son résumé.
 // Fonctions pures : aucune dépendance au navigateur, pour pouvoir les tester.
 import { newId } from './util.js';
+import { isRubrique } from './fusion.js';
 
 const PART_KEYS = ['passages', 'captures', 'fiche', 'ficheEditedByHand'];
 
@@ -83,6 +84,10 @@ function unescapeFiche(v) {
  * On remet chaque morceau à sa place, sans écraser un chapitre ou un genre déjà rempli.
  */
 export function fixHeaders(fiche) {
+  // « Résumé » mis comme partie ou titre de chapitre par l'IA (demande « suite du chapitre ») : retiré.
+  if (fiche && (isRubrique(fiche.partie) || isRubrique(fiche.chapitre))) {
+    fiche = { ...fiche, partie: isRubrique(fiche.partie) ? '' : fiche.partie, chapitre: isRubrique(fiche.chapitre) ? '' : fiche.chapitre };
+  }
   const p = String(fiche?.partie || '');
   if (!/(?:^|\s)(?:CHAPITRE|GENRE)\s*[:：]/i.test(p)) return fiche;
   const out = { ...fiche, partie: '' };
