@@ -3,8 +3,11 @@ import { lookupBook } from '../booklookup.js';
 import { NOTICE_FIELDS } from '../notice.js';
 import { pluralize } from '../util.js';
 import { $, toast } from '../ui.js';
+import { scanPossible, scannerCode } from '../scan.js';
 
 export const remplirHtml = () => `<div class="remplir">
+    ${scanPossible() ? `<button type="button" class="btn scan-btn" id="scan-btn">📷 Scanner le code-barres du livre</button>
+    <p class="petit scan-aide">Le code-barres au dos du livre (978… ou 979…) : titre, auteur, éditeur et couverture se remplissent tout seuls.</p>` : ''}
     <label>Lien du livre (Amazon ou autre librairie) ou ISBN <span class="petit">(facultatif : sans rien, l'appli cherche avec le titre et l'auteur)</span>
       <input id="remplir-source" autocomplete="off" placeholder="https://www.amazon.fr/…/dp/2070360024 ou 978-2-07-036002-4"></label>
     <button type="button" class="btn primaire" id="remplir-btn">Remplir automatiquement</button>
@@ -24,6 +27,22 @@ export function wireRemplir(root, { field, context, onChange = () => {} }) {
     state.hidden = !msg;
     state.textContent = msg;
   };
+  // Scan : le numéro lu va dans la case, puis la recherche se lance toute seule.
+  $('#scan-btn', root)?.addEventListener('click', async (e) => {
+    const scan = e.currentTarget;
+    scan.disabled = true;
+    let code = null;
+    try {
+      code = await scannerCode();
+    } catch (err) {
+      toast(err?.message || "Impossible d'ouvrir l'appareil photo.", 'erreur', 8000);
+    } finally {
+      scan.disabled = false;
+    }
+    if (!code) return;
+    $('#remplir-source', root).value = code;
+    btn.click();
+  });
   btn.addEventListener('click', async () => {
     const { title, author } = context();
     btn.disabled = true;

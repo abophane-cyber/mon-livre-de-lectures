@@ -137,10 +137,12 @@ app.whenReady().then(() => {
     item.setSavePath(uniquePath(app.getPath('downloads'), item.getFilename()));
   });
 
-  // Aucune autorisation spéciale, sauf lire/écrire le presse-papiers (boutons Copier et Coller)
-  // et passer en plein écran (bouton en haut à droite, touche F11).
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
-    cb(permission === 'clipboard-read' || permission === 'clipboard-sanitized-write' || permission === 'fullscreen');
+  // Aucune autorisation spéciale, sauf lire/écrire le presse-papiers (boutons Copier et Coller),
+  // passer en plein écran (bouton en haut à droite, touche F11) et la webcam seule, sans micro
+  // (bouton « Scanner le code-barres du livre »).
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb, details) => {
+    const camera = permission === 'media' && (details?.mediaTypes || []).every((t) => t === 'video');
+    cb(camera || permission === 'clipboard-read' || permission === 'clipboard-sanitized-write' || permission === 'fullscreen');
   });
 
   Menu.setApplicationMenu(null);
