@@ -69,3 +69,20 @@ test('ligne SECTION de la réponse, même collée aux autres', () => {
   assert.equal(r.fiche.section, 'Les dauphins');
   assert.equal(r.fiche.genre, 'Essai');
 });
+
+test('découpage copié depuis ChatGPT avec des puces au lieu des numéros', () => {
+  const d = parseDecoupage(`* PARTIE : 
+* CHAPITRE : Chapitre 2 : Le monde des sons
+* SECTIONS :
+* Les chauves-souris (p. 45-55)
+* Les papillons de nuit (p. 56-66)
+* Les dauphins (p. 67-78)`);
+  assert.equal(d.ok, true);
+  assert.equal(d.chapitre, 'Chapitre 2 : Le monde des sons');
+  assert.deepEqual(d.sections, ['Les chauves-souris (p. 45-55)', 'Les papillons de nuit (p. 56-66)', 'Les dauphins (p. 67-78)']);
+  const e = parseDecoupage('PARTIE :\nCHAPITRE : X\nSECTIONS :\n\n- Un\n- Deux');
+  assert.deepEqual(e.sections, ['Un', 'Deux']);
+  // Numéros échappés (« 1\. ») ou après une puce (« * 1. »).
+  assert.deepEqual(parseDecoupage('CHAPITRE : X\n1\. Un\n2\. Deux').sections, ['Un', 'Deux']);
+  assert.deepEqual(parseDecoupage('CHAPITRE : X\n* 1. Un\n* 2. Deux').sections, ['Un', 'Deux']);
+});

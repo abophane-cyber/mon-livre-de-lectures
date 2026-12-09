@@ -364,7 +364,13 @@ ${MODELE_BIBLIO}`;
  * ou { ok: false, error }.
  */
 export function parseDecoupage(text) {
-  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\*\*/g, '').trim());
+  // Le bouton « Copier » de ChatGPT change parfois « 1. », « 2. » en puces « * » ou « - » :
+  // on enlève la puce, et on garde en mémoire que la ligne en avait une.
+  const PUCE = /^(?:[*\-•+·–]|\\[*-])\s+/;
+  const raw = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
+    .map((l) => l.replace(/\*\*/g, '').replace(/\\([.)*_#-])/g, '$1').trim());
+  const puce = raw.map((l) => PUCE.test(l));
+  const lines = raw.map((l) => l.replace(PUCE, '').trim());
   const value = (re) => {
     const l = lines.find((x) => re.test(x));
     const v = l ? l.replace(re, '').trim().replace(/\.$/, '') : '';
@@ -372,11 +378,21 @@ export function parseDecoupage(text) {
   };
   const partie = value(/^#*\s*PARTIE\s*[:：]\s*/i);
   const chapitre = value(/^#*\s*CHAPITRE\s*[:：]\s*/i);
-  const sections = lines
+  const propre = (t) => t.replace(/^["«“]\s*|\s*["»”]$/g, '').trim();
+  const valable = (t) => t && !/^\[.*\]$/.test(t);
+  let sections = lines
     .map((l) => l.match(/^(?:#+\s*)?(?:section\s+)?(\d{1,2})\s*[.):\-–—]\s*(.+)$/i))
     .filter(Boolean)
-    .map((m) => m[2].replace(/^["«“]\s*|\s*["»”]$/g, '').trim())
-    .filter((t) => t && !/^\[.*\]$/.test(t));
+    .map((m) => propre(m[2]))
+    .filter(valable);
+  if (sections.length < 2) {
+    // Pas de numéros : les lignes à puces après « SECTIONS : » (ou, sans ce titre, toutes les lignes à puces).
+    const debut = lines.findIndex((l) => /^#*\s*sections?\s*[:：]?\s*$/i.test(l));
+    const etiquette = /^#*\s*(PARTIE|CHAPITRE|GENRE|SECTIONS?)\s*[:：]/i;
+    sections = lines
+      .map((l, k) => (k > debut && puce[k] && !etiquette.test(l) ? propre(l) : ''))
+      .filter(valable);
+  }
   if (sections.length < 2) {
     return { ok: false, error: `Je ne trouve pas la liste des sections (au moins 2, numérotées « 1. », « 2. »…). Vérifiez que l’IA a bien répondu par le découpage, et que vous avez copié toute sa réponse.` };
   }
