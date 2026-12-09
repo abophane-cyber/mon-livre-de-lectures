@@ -814,3 +814,22 @@ dialog.lecture::backdrop { background: rgb(0 0 0 / 0.55); backdrop-filter: blur(
 }
 .plein-ecran:hover { background: color-mix(in srgb, var(--accent) 12%, var(--page)); }
 .plein-ecran svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Long chapitre découpé en sections : le chapitre une fois, ses sections en retrait dessous */
+.chapitre-groupe { display: flex; flex-direction: column; gap: 4px; margin: 22px 0 8px; padding: 0 4px; }
+.chapitre-groupe .partie-num { margin: 0; }
+.chapitre-groupe .chapitre-resume { margin: 0; font-size: 1.28rem; line-height: 1.3; text-wrap: balance; }
+.chapitre-groupe .nb-sections { font: 0.8rem var(--sans); color: var(--encre-douce); }
+.fiche-section { margin-left: 16px; }
+.fiche-partie + .fiche-section, .fiche-section + .fiche-section { margin-top: 8px; }
+.fiche-section .fiche-tete .chapitre-resume { font-size: 1.08rem; }
+.toc-chapitres .toc-section a { padding-left: 22px; font-size: 0.9rem; }
+.toc-chapitres .toc-section .c { letter-spacing: 0; }
+
+/* Écran « Section n sur N » : où on en est dans le chapitre */
+.sections-suivi { list-style: none; margin: 10px 0 18px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sections-suivi li { display: flex; align-items: baseline; gap: 10px; font-size: 0.95rem; color: var(--encre-douce); }
+.sections-suivi .marque { flex: none; width: 1.6em; height: 1.6em; border-radius: 50%; display: inline-grid; place-items: center; font: 600 0.8rem var(--sans); border: 1.5px solid var(--filet); }
+.sections-suivi .faite .marque { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sections-suivi .en-cours { color: inherit; font-weight: 600; }
+.sections-suivi .en-cours .marque { border-color: var(--accent); color: var(--accent); }

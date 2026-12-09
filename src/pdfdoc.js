@@ -113,6 +113,9 @@ function chapter(book, { first = true, last = true } = {}) {
   const partie = pt ? [pt.label, pt.titre].filter(Boolean).join(' · ') : '';
   if (ch.label || partie) out.push({ text: [partie, ch.label].filter(Boolean).join(' — ').toUpperCase(), style: 'chapterLabel' });
   if (ch.titre) out.push({ text: ch.titre, style: 'chapterTitle' });
+  // Section d'un long chapitre découpé : « SECTION 2 · Les premiers signes ».
+  const si = book.sectionInfo;
+  if (si) out.push({ text: [`Section ${si.n} / ${si.total}`, si.titre].filter(Boolean).join(' · '), bold: true, fontSize: 11.5, color: ACCENT, margin: [0, -4, 0, 10] });
   if (f.accroche) out.push({ text: f.accroche, style: 'accroche' });
 
   if (f.resume?.length) {

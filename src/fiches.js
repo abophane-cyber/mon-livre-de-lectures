@@ -1,7 +1,7 @@
 // Un livre peut contenir plusieurs fiches (par exemple une par chapitre).
 // Le livre garde le titre, l'auteur, la notice et la bibliographie ; chaque fiche a son texte et son résumé.
 // Fonctions pures : aucune dépendance au navigateur, pour pouvoir les tester.
-import { newId } from './util.js';
+import { newId, normalize } from './util.js';
 import { isRubrique } from './fusion.js';
 
 const PART_KEYS = ['passages', 'captures', 'fiche', 'ficheEditedByHand'];
@@ -33,7 +33,7 @@ export function normalizeBook(book) {
 /** Retire d'un livre les champs propres à une fiche (cas d'un objet « aplati »). */
 export function bookOnly(book) {
   const rest = { ...normalizeBook(book) };
-  for (const k of [...PART_KEYS, 'ficheId', 'ficheIndex', 'ficheCount', 'bibliographieGenerale']) delete rest[k];
+  for (const k of [...PART_KEYS, 'ficheId', 'ficheIndex', 'ficheCount', 'bibliographieGenerale', 'sectionInfo', 'prevu']) delete rest[k];
   return rest;
 }
 
@@ -64,6 +64,9 @@ export function flatten(book, part) {
     // Rang parmi les chapitres numérotés (l'introduction ne compte pas) : sert au « Chapitre N ».
     ficheIndex: chapterIndex(parts, parts.findIndex((p) => p.id === part.id)),
     ficheCount: parts.length,
+    // Section d'un long chapitre découpé : { n, total, titre }, sinon null.
+    sectionInfo: sectionInfo(parts, parts.findIndex((p) => p.id === part.id)),
+    prevu: part.prevu || null,
   };
 }
 
@@ -129,6 +132,24 @@ export function withPart(book, part) {
   return { ...b, fiches };
 }
 
+/**
+ * Ajoute des fiches juste après la fiche `afterId` (sections d'un même chapitre).
+ * Leur date de création est placée entre celle de cette fiche et celle de la suivante,
+ * pour que l'ordre reste le même après la synchronisation (qui range les fiches par date).
+ */
+export function withPartsAfter(book, afterId, newParts) {
+  const b = bookOnly(book);
+  const list = b.fiches || [];
+  const at = list.findIndex((p) => p.id === afterId);
+  if (at < 0) return { ...b, fiches: [...list, ...newParts] };
+  const from = list[at].createdAt || 0;
+  const next = list.slice(at + 1).find((p) => (p.createdAt || 0) > from);
+  const to = next ? next.createdAt : from + 1000 * (newParts.length + 1);
+  const step = (to - from) / (newParts.length + 1);
+  const placed = newParts.map((p, k) => ({ ...p, createdAt: from + step * (k + 1) }));
+  return { ...b, fiches: [...list.slice(0, at + 1), ...placed, ...list.slice(at + 1)] };
+}
+
 /** Supprime une fiche du livre (garde une trace pour la synchronisation). */
 export function withoutPart(book, partId) {
   const b = bookOnly(book);
@@ -191,9 +212,39 @@ const HORS_CHAPITRE = /^(introduction|prologue|pr[ée]face|avant[- ]propos|pr[é
 /** La fiche est-elle une introduction, une conclusion… (pas un chapitre numéroté) ? */
 export const isHorsChapitre = (fiche) => HORS_CHAPITRE.test(String(fiche?.chapitre || '').trim());
 
-/** Numéro (à partir de 0) de la i-ème fiche parmi les chapitres : l'introduction ne compte pas. */
+/**
+ * L'en-tête d'une fiche (partie, chapitre, section) : sa fiche, ou pour une section pas encore faite,
+ * ce qui est prévu pour elle (découpage d'un long chapitre).
+ */
+export const headOf = (p) => p?.fiche || p?.prevu || null;
+const chapKey = (p) => normalize(headOf(p)?.chapitre);
+const isSectionPart = (p) => !!(p?.fiche?.section || p?.prevu);
+
+/** La i-ème fiche est-elle la suite (une autre section) du même chapitre que la précédente ? */
+export function continuesChapter(parts, i) {
+  return i > 0 && isSectionPart(parts[i]) && !!chapKey(parts[i]) && chapKey(parts[i]) === chapKey(parts[i - 1]);
+}
+
+/**
+ * Section d'un long chapitre : { n, total, titre, first } (n à partir de 1), ou null si la fiche
+ * est seule dans son chapitre.
+ */
+export function sectionInfo(parts, i) {
+  if (i < 0 || !parts[i]) return null;
+  let h = i;
+  while (continuesChapter(parts, h)) h--;
+  let end = h;
+  while (end + 1 < parts.length && continuesChapter(parts, end + 1)) end++;
+  if (end === h) return null;
+  const p = parts[i];
+  return { n: i - h + 1, total: end - h + 1, titre: String((p.fiche ? p.fiche.section : p.prevu?.section) || '').trim(), first: i === h };
+}
+
+/** Numéro (à partir de 0) de la i-ème fiche parmi les chapitres : l'introduction ne compte pas, les sections d'un même chapitre non plus. */
 export function chapterIndex(parts, i) {
-  return parts.slice(0, i).filter((p) => !isHorsChapitre(p.fiche)).length;
+  let h = i;
+  while (continuesChapter(parts, h)) h--;
+  return parts.slice(0, h).filter((p, j) => !isHorsChapitre(headOf(p)) && !continuesChapter(parts, j)).length;
 }
 
 export function chapterOf(fiche, index = 0, count = 1) {

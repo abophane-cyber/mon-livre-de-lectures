@@ -29,10 +29,11 @@ function label(text, s, extra = {}) {
  * En-tête d'une face : un petit intitulé, éventuellement un titre (le titre du chapitre), puis un filet.
  * Pas de titre du livre, d'auteur ni de date : ils sont déjà sur la page de présentation.
  */
-function header(s, kicker, title) {
+function header(s, kicker, title, sub) {
   return [
     label(kicker, s),
     title ? { text: title, fontSize: 20 * s, bold: true, lineHeight: 1.15, margin: [0, 8 * s, 0, 0] } : '',
+    sub ? { text: sub, fontSize: 14 * s, bold: true, color: ACCENT, lineHeight: 1.15, margin: [0, 5 * s, 0, 0] } : '',
     {
       canvas: [
         { type: 'line', x1: 0, y1: 0, x2: 507, y2: 0, lineWidth: 0.5, lineColor: RULE },
@@ -50,8 +51,10 @@ export function recto(book, s = 1) {
   const ch = chapterOf(f, book.ficheIndex || 0, book.ficheCount || 1);
   // Petit intitulé : « Partie 1 · Chapitre 2 · Résumé » (partie sans numéro : son titre).
   const pt = partOf(f);
-  const kicker = [pt ? pt.label || pt.titre : '', ch.label, 'Résumé'].filter(Boolean).join(' · ');
-  const out = [...header(s, kicker, ch.titre)];
+  // Section d'un long chapitre découpé : « Chapitre 3 · Section 2 · Résumé », et son titre sous celui du chapitre.
+  const si = book.sectionInfo;
+  const kicker = [pt ? pt.label || pt.titre : '', ch.label, si ? `Section ${si.n}` : '', 'Résumé'].filter(Boolean).join(' · ');
+  const out = [...header(s, kicker, ch.titre, si?.titre)];
   if (f.resume?.length) {
     f.resume.forEach((p, k) => {
       out.push({

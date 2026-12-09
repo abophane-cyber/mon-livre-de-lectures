@@ -94,14 +94,14 @@ d. Les captures de la bibliographie servent à la rubrique BIBLIOGRAPHIE (règle
 RÈGLES
 1. Appuie-toi sur ${source}. Tu peux compléter avec ta connaissance du livre seulement si tu le connais bien. N'invente jamais rien. En cas de doute, reste sur ce que dit le texte.
 2. Rédige en ${langue}.
-3. Titre du chapitre : si le texte ou les captures montrent un titre de chapitre (par exemple « Chapitre 3. La dette publique »), recopie-le exactement sur la ligne CHAPITRE. Si c'est l'introduction, l'avant-propos, la préface ou la conclusion du livre, écris-le ainsi (par exemple « CHAPITRE : Introduction : Un monde à découvrir ») et ne l'appelle jamais « Chapitre 1 ». S'il n'y en a pas, écris « CHAPITRE : » sans rien après. De même, si le livre est divisé en parties et que le texte ou les captures montrent le titre de la partie qui contient ce chapitre (par exemple « Première partie. Les origines »), recopie-le exactement sur la ligne PARTIE ; sinon écris « PARTIE : » sans rien après. Ne mets ni le titre du livre, ni l'auteur, ni la date dans le résumé : je les ai déjà.
+3. ${book.prevu ? regleSection(book.prevu, book.prevu.section) : `Titre du chapitre : si le texte ou les captures montrent un titre de chapitre (par exemple « Chapitre 3. La dette publique »), recopie-le exactement sur la ligne CHAPITRE. Si c'est l'introduction, l'avant-propos, la préface ou la conclusion du livre, écris-le ainsi (par exemple « CHAPITRE : Introduction : Un monde à découvrir ») et ne l'appelle jamais « Chapitre 1 ». S'il n'y en a pas, écris « CHAPITRE : » sans rien après. De même, si le livre est divisé en parties et que le texte ou les captures montrent le titre de la partie qui contient ce chapitre (par exemple « Première partie. Les origines »), recopie-le exactement sur la ligne PARTIE ; sinon écris « PARTIE : » sans rien après. Ne mets ni le titre du livre, ni l'auteur, ni la date dans le résumé : je les ai déjà.`}
 4. Longueur (tout doit tenir sur une page A4) : résumé de ${L.resume}, ${L.idees} idées clés d’une phrase chacune, et ${L.notions} notions principales expliquées en une phrase courte (ou les personnages principaux pour un roman : remplace alors « ## NOTIONS CLÉS » par « ## PERSONNAGES »).
 5. ${CONSIGNE_NEUTRE}
 6. Références bibliographiques (elles iront au verso de ma fiche, seulement s'il y en a). Pas de rubrique NOTICE (éditeur, ISBN…) : ces informations ne vont pas dans la fiche.
 ${CONSIGNE_BIBLIO}
 7. ${CONSIGNE_FORMAT}
 
-${MODELE}
+${book.prevu ? modeleSection(book.prevu, book.prevu.section) : MODELE}
 
 ${MODELE_BIBLIO}
 
@@ -230,6 +230,7 @@ export function parseAnswer(text) {
   const fiche = {
     partie: str(data.partie),
     chapitre: str(data.chapitre),
+    section: str(data.section),
     genre: str(data.genre),
     accroche: str(data.accroche),
     resume: asParas(data.resume),
@@ -286,4 +287,98 @@ export function buildFixPrompt({ errors = [], badCitations = [] }) {
     'Renvoie le résumé complet corrigé, sans aucun commentaire ni avis de ta part, directement dans la conversation (pas de document ni de bloc de code), en suivant exactement le modèle demandé : PARTIE, CHAPITRE, GENRE, puis les rubriques ## RÉSUMÉ, ## IDÉES CLÉS, ## NOTIONS CLÉS (ou ## PERSONNAGES), ## BIBLIOGRAPHIE.',
   );
   return lines.join('\n');
+}
+
+// ——— Long chapitre découpé en sections par l'IA ———
+// 1. Toutes les captures partent une fois (plusieurs messages, puis TERMINÉ) ; l'IA répond par le découpage.
+// 2. Puis, dans la même conversation, une demande courte par section : une fiche complète à chaque fois.
+
+/** En-tête du modèle pour une section : partie et chapitre imposés, titre de la section demandé. */
+function modeleSection(prevu, titre) {
+  return MODELE.replace(/^PARTIE : .*\nCHAPITRE : .*$/m, `PARTIE : ${prevu.partie || ''}
+CHAPITRE : ${prevu.chapitre || ''}
+SECTION : ${titre || '[titre court de cette section]'}`);
+}
+
+/** Règle « titres » pour une section d'un chapitre. */
+function regleSection(prevu, titre) {
+  const chap = prevu.chapitre ? `du chapitre « ${prevu.chapitre} »` : 'd\'un chapitre';
+  return `Ce texte est une SECTION (un morceau) ${chap}. Recopie exactement les lignes PARTIE et CHAPITRE du modèle ci-dessous. ${titre
+    ? `Sur la ligne SECTION, recopie exactement « ${titre} ».`
+    : 'Sur la ligne SECTION, écris un titre court pour ce passage : son intertitre s\'il y en a un, sinon 3 à 8 mots qui disent de quoi il parle (par exemple « Comment les chauves-souris voient avec les sons »). Ajoute les pages entre parenthèses si les numéros de page sont visibles, par exemple « (p. 45-55) ».'} Ne mets ni le titre du livre, ni l'auteur, ni la date dans le résumé.`;
+}
+
+/** Demande de découpage : l'IA lit toutes les captures du chapitre, puis propose les sections. */
+export function buildDecoupagePrompt(book) {
+  return `TA TÂCHE : je fais la fiche de lecture d'un LONG chapitre du livre ci-dessous. Je vais t'envoyer des captures d'écran de tout le chapitre. Tu vas d'abord le DÉCOUPER EN SECTIONS ; ensuite, je te demanderai la fiche de chaque section, une par une, dans cette même conversation.
+
+ENVOI EN PLUSIEURS MESSAGES : je vais t'envoyer les captures en plusieurs messages (10 au plus par message), dans l'ordre. Tant que je n'ai pas écrit le mot ${MOT_FIN}, ne rédige rien : réponds seulement « Reçu. Envoyez la suite, ou écrivez ${MOT_FIN}. » Quand j'écris ${MOT_FIN}, lis le texte de TOUTES les captures reçues, dans l'ordre, et réponds seulement par le découpage, comme expliqué ci-dessous.
+
+LIVRE
+- Titre : ${book.title || '(inconnu)'}
+- Auteur : ${book.author || '(inconnu)'}
+
+CAPTURES D'ÉCRAN : lis tout le texte du livre visible, surligné ou non. Ignore les menus, boutons, heure, batterie et titres de l'appli. Garde en mémoire le texte de toutes les captures : tu en auras besoin pour les fiches des sections.
+
+LE DÉCOUPAGE
+1. Découpe le chapitre en sections qui se suivent, sans trou ni chevauchement, d'environ 8 à 12 pages chacune (en général 3 à 6 sections). Coupe là où le sujet change, jamais au milieu d'une idée. Si le chapitre a des intertitres, suis-les.
+2. Donne à chaque section un titre court : son intertitre s'il y en a un, sinon 3 à 8 mots qui disent de quoi elle parle. Ajoute les pages entre parenthèses si les numéros de page sont visibles.
+3. Recopie exactement le titre du chapitre (et celui de la partie du livre, s'il est visible). Si c'est l'introduction ou la conclusion du livre, écris-le ainsi (par exemple « Introduction : Un monde à découvrir »).
+4. Ne rédige encore aucun résumé. Réponds directement dans la conversation, en texte simple, exactement selon ce modèle, sans rien avant ni après :
+
+PARTIE : [titre exact de la partie du livre, ou rien]
+CHAPITRE : [titre exact du chapitre]
+SECTIONS :
+1. Titre de la première section (p. 45-55)
+2. Titre de la deuxième section (p. 56-66)
+3. Titre de la troisième section (p. 67-78)`;
+}
+
+/**
+ * Demande courte pour une section, à coller dans la même conversation que le découpage
+ * (l'IA a déjà toutes les captures). `prevu` : { chapitre, partie, section, n, total }.
+ */
+export function buildSectionPrompt(book, prevu) {
+  const L = LONGUEURS[book.length] || LONGUEURS.moyen;
+  const langue = book.lang || 'français';
+  const titre = prevu.section || '';
+  return `Rédige maintenant la fiche de la SECTION ${prevu.n} sur ${prevu.total}${titre ? ` : « ${titre} »` : ''}, en t'appuyant sur le texte des captures que je t'ai envoyées dans cette conversation. Résume UNIQUEMENT le passage de cette section (tel que tu l'as découpé), pas les autres sections.
+
+RÈGLES
+1. Appuie-toi sur le texte de mes captures. N'invente jamais rien.
+2. Rédige en ${langue}.
+3. ${regleSection(prevu, titre)}
+4. Longueur (tout doit tenir sur une page A4) : résumé de ${L.resume}, ${L.idees} idées clés d’une phrase chacune, et ${L.notions} notions principales expliquées en une phrase courte (ou les personnages principaux pour un roman : remplace alors « ## NOTIONS CLÉS » par « ## PERSONNAGES »). Ne répète pas les idées et notions des sections précédentes.
+5. ${CONSIGNE_NEUTRE}
+6. Références bibliographiques de cette section seulement (elles iront au verso de la fiche), s'il y en a.
+${CONSIGNE_BIBLIO}
+7. ${CONSIGNE_FORMAT}
+
+${modeleSection(prevu, titre)}
+
+${MODELE_BIBLIO}`;
+}
+
+/**
+ * Lit la réponse « découpage » : { ok: true, partie, chapitre, sections: ['Titre (p. 45-55)', …] },
+ * ou { ok: false, error }.
+ */
+export function parseDecoupage(text) {
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\*\*/g, '').trim());
+  const value = (re) => {
+    const l = lines.find((x) => re.test(x));
+    const v = l ? l.replace(re, '').trim().replace(/\.$/, '') : '';
+    return /^\[.*\]$|^(rien|aucune?|néant|-|—)$/i.test(v) ? '' : v;
+  };
+  const partie = value(/^#*\s*PARTIE\s*[:：]\s*/i);
+  const chapitre = value(/^#*\s*CHAPITRE\s*[:：]\s*/i);
+  const sections = lines
+    .map((l) => l.match(/^(?:#+\s*)?(?:section\s+)?(\d{1,2})\s*[.):\-–—]\s*(.+)$/i))
+    .filter(Boolean)
+    .map((m) => m[2].replace(/^["«“]\s*|\s*["»”]$/g, '').trim())
+    .filter((t) => t && !/^\[.*\]$/.test(t));
+  if (sections.length < 2) {
+    return { ok: false, error: `Je ne trouve pas la liste des sections (au moins 2, numérotées « 1. », « 2. »…). Vérifiez que l’IA a bien répondu par le découpage, et que vous avez copié toute sa réponse.` };
+  }
+  return { ok: true, partie, chapitre, sections: sections.slice(0, 12) };
 }

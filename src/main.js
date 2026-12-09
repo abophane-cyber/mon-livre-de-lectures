@@ -87,7 +87,7 @@ async function route() {
   try {
     if (name === 'nouveau') await renderAtelier(view, { livreSeul: true });
     else if (name === 'fiche') await renderChoixLivre(view, { id, ...params });
-    else if (name === 'livre' && id) await renderAtelier(view, { id, f: params.f, suite: params.suite === '1' });
+    else if (name === 'livre' && id) await renderAtelier(view, { id, f: params.f, suite: params.suite === '1', apres: params.apres, normal: params.normal === '1' });
     else if (name === 'modifier' && id) await renderModifier(view, { id, f: params.f, notice: params.notice === '1' });
     else if (name === 'general' && id) await renderGeneral(view, { id });
     else if (name === 'sauvegarde') await renderSauvegarde(view);

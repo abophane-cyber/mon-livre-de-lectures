@@ -67,6 +67,7 @@ export function mergeSuite(avant, apres) {
     ...apres,
     partie: garde('partie'),
     chapitre: garde('chapitre'),
+    section: garde('section'),
     genre: garde('genre'),
     resume: apres.resume?.length ? apres.resume : avant.resume || [],
     accroche: apres.accroche || avant.accroche || '',

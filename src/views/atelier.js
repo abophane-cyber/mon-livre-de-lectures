@@ -3,12 +3,13 @@
 // Un livre peut avoir plusieurs fiches (une par chapitre) : #/livre/<livre>?f=<fiche> ou ?f=nouvelle.
 import { findBookByKey, getBook, saveBook } from '../db.js';
 import { parseClippings } from '../clippings.js';
-import { LANGUES, LONGUEURS, MOT_FIN, buildCapturesReminder, buildContinuationPrompt,buildFixPrompt, buildNoticePrompt, buildPrompt, checkCitations, parseAnswer } from '../prompt.js';
+import { LANGUES, LONGUEURS, MOT_FIN, buildCapturesReminder, buildContinuationPrompt, buildDecoupagePrompt, buildFixPrompt, buildNoticePrompt, buildPrompt, checkCitations, parseAnswer, parseDecoupage } from '../prompt.js';
 import { applyNotice } from '../notice.js';
 import { mergeSuite, suiteReport } from '../fusion.js';
 import { canPaste, copyText, openExternal, pasteText } from '../download.js';
 import { NOTICE_FIELDS } from '../fichea4.js';
-import { flatten, newPart, partsOf, withPart } from '../fiches.js';
+import { flatten, newPart, partsOf, withPart, withPartsAfter } from '../fiches.js';
+import { renderSection } from './section.js';
 import { bookKey, esc, joinPassages, mergePassages, pluralize, splitPassages } from '../util.js';
 import { remplirHtml, wireRemplir } from './remplir.js';
 import { couvertureHtml, wireCouverture } from './couverture.js';
@@ -67,6 +68,10 @@ export async function renderAtelier(view, params) {
     return;
   }
   const adding = !!book && !part;
+  // Section prévue d'un long chapitre découpé par l'IA : écran « section n sur N ».
+  if (part?.prevu?.mode === 'decoupage' && !part.fiche && !params.normal) return renderSection(view, { book, part });
+  // « Ajouter une section après celle-ci » : la nouvelle fiche est une section du même chapitre.
+  const apres = adding && params.apres ? parts.find((p) => p.id === params.apres && p.fiche?.chapitre) || null : null;
   const keyOf = () => (book ? `${book.id}:${part ? part.id : 'nouvelle'}` : 'nouveau');
   let draftKey = keyOf();
   const draft = loadDraft(draftKey) || {};
@@ -79,6 +84,7 @@ export async function renderAtelier(view, params) {
     length: draft.length ?? book?.length ?? 'moyen',
     captures: draft.captures ?? part?.captures ?? lastPart?.captures ?? false,
     plusieurs: draft.plusieurs ?? false,
+    decoupe: draft.decoupe ?? false,
     passages: draft.passages ?? joinPassages(part?.passages),
     answer: draft.answer ?? '',
     ...Object.fromEntries(NOTICE_FIELDS.map(([k]) => [k, draft[k] ?? book?.[k] ?? ''])),
@@ -88,6 +94,9 @@ export async function renderAtelier(view, params) {
   const livreSeul = !!params.livreSeul;
   // « Ajouter la suite (nouvelles captures) » : la page va droit à la demande « suite du chapitre ».
   const suiteMode = !!params.suite && !!part?.fiche;
+  // Long chapitre : l'IA le découpe en sections (seulement pour une nouvelle fiche avec captures).
+  const canDecoupe = !livreSeul && !suiteMode && !apres && !part?.fiche && !part?.prevu;
+  const prevu = part?.prevu || (apres ? { chapitre: apres.fiche.chapitre } : null);
   const plusieursHtml = (id) => `<ol class="petit instructions" id="${id}" ${v.captures && v.plusieurs ? '' : 'hidden'}>
         <li>Touchez le bouton ci-dessous : la demande est copiée et ${esc(ia.label)} s'ouvre.</li>
         <li>Joignez vos <strong>10 premières captures</strong>, collez la demande dans le même message, et envoyez. ${esc(ia.label)} répond « Reçu ».</li>
@@ -110,10 +119,12 @@ export async function renderAtelier(view, params) {
     </div>`;
 
   view.innerHTML = `<section class="page atelier">
-    <h1>${livreSeul ? 'Nouveau livre' : adding ? `Nouvelle fiche pour « ${esc(book.title)} »` : suiteMode ? `Ajouter la suite — « ${esc(book.title)} »` : book ? `Refaire le résumé — « ${esc(book.title)} »` : 'Nouvelle fiche'}</h1>
+    <h1>${livreSeul ? 'Nouveau livre' : prevu ? `Nouvelle section — « ${esc(book.title)} »` : adding ? `Nouvelle fiche pour « ${esc(book.title)} »` : suiteMode ? `Ajouter la suite — « ${esc(book.title)} »` : book ? `Refaire le résumé — « ${esc(book.title)} »` : 'Nouvelle fiche'}</h1>
     ${livreSeul ? '<p class="petit">Ajoutez le livre à votre bibliothèque. Vous écrirez ensuite ses fiches (une par chapitre si vous voulez) avec « Nouvelle fiche ».</p>' : ''}
     ${part?.fiche?.chapitre ? `<p class="meta">${esc(part.fiche.chapitre)}</p>` : ''}
-    ${adding && parts.length ? `<p class="petit">Ce livre a déjà ${pluralize(parts.length, 'fiche', 'fiches')}. Donnez le texte d'un autre chapitre (ou joignez ses captures) : il aura sa propre fiche, à la suite des autres.</p>` : ''}
+    ${prevu ? `<p class="meta">${esc(prevu.chapitre || '')}${prevu.section ? ` — ${esc(prevu.section)}` : ''}</p>
+      <p class="petit">Cette fiche est une section de ce chapitre${apres ? ', placée juste après la fiche que vous avez choisie' : ''}. Joignez les captures de ce passage seulement. ${esc(ia.label)} lui donnera un titre court si elle n'en a pas.</p>` : ''}
+    ${adding && parts.length && !apres ? `<p class="petit">Ce livre a déjà ${pluralize(parts.length, 'fiche', 'fiches')}. Donnez le texte d'un autre chapitre (ou joignez ses captures) : il aura sa propre fiche, à la suite des autres.</p>` : ''}
     ${part?.fiche && !suiteMode ? '<p class="petit">Ajoutez du texte à la fin si vous voulez, puis refaites le résumé : la nouvelle réponse remplacera cette fiche (les autres fiches du livre ne changent pas).</p>' : ''}
 
     <ol class="etapes-nav" aria-label="Étapes"${livreSeul ? ' hidden' : ''}>
@@ -170,6 +181,8 @@ export async function renderAtelier(view, params) {
       <p class="petit" id="aide-captures" ${v.captures ? '' : 'hidden'}>${esc(ia.label)} résumera <strong>tout le texte visible</strong> sur vos captures, surligné ou non. Ajoutez aussi, si vous voulez, une capture de la page d'informations du livre (éditeur, ISBN) ou de la bibliographie du chapitre : elles iront au verso de la fiche A4 de ce chapitre.</p>
       <label class="case-simple" id="case-plusieurs" ${v.captures ? '' : 'hidden'}><input type="checkbox" id="f-plusieurs"${v.plusieurs ? ' checked' : ''}>
         <span><strong>Plus de 10 captures</strong> : je les enverrai en plusieurs messages, dans la même conversation (${esc(ia.label)} en accepte 10 par message)</span></label>
+      ${canDecoupe ? `<label class="case-simple" id="case-decoupe" ${v.captures ? '' : 'hidden'}><input type="checkbox" id="f-decoupe"${v.decoupe ? ' checked' : ''}>
+        <span><strong>Chapitre long</strong> (plus de 15 pages) : ${esc(ia.label)} le découpe en sections, puis fait une fiche par section</span></label>` : ''}
       <button class="lien" id="montrer-passages" type="button" ${v.captures && !v.passages.trim() ? '' : 'hidden'}>+ Ajouter aussi du texte copié-collé</button>
       <label class="bloc" id="bloc-passages" ${v.captures && !v.passages.trim() ? 'hidden' : ''}>Le texte à résumer <span class="petit" id="compte"></span>
         <textarea id="f-passages" rows="12" placeholder="Collez ici le texte à résumer : un extrait, un chapitre, vos passages préférés…">${esc(v.passages)}</textarea>
@@ -191,6 +204,13 @@ export async function renderAtelier(view, params) {
         <li>Envoyez une seule fois.</li>
       </ol>
       ${plusieursHtml('aide-plusieurs')}
+      ${canDecoupe ? `<ol class="petit instructions" id="aide-decoupe" ${v.captures && v.decoupe ? '' : 'hidden'}>
+        <li>Touchez le bouton ci-dessous : la demande de découpage est copiée et ${esc(ia.label)} s'ouvre.</li>
+        <li>Joignez vos <strong>10 premières captures</strong>, collez la demande dans le même message, et envoyez. ${esc(ia.label)} répond « Reçu ».</li>
+        <li>Envoyez les <strong>captures suivantes</strong>, 10 par 10, sans rien écrire, jusqu'à la dernière page du chapitre.</li>
+        <li>Écrivez <strong>${MOT_FIN}</strong> et envoyez : ${esc(ia.label)} répond par <strong>le découpage</strong> (la liste des sections). Copiez-le et collez-le à l'étape 4.</li>
+        <li><strong>Gardez cette conversation</strong> : la fiche de chaque section y sera demandée ensuite, une par une.</li>
+      </ol>` : ''}
       <button class="btn${suiteMode ? '' : ' primaire'}" id="copier">${suiteMode ? 'Copier la demande « refaire tout le résumé »' : `Copier la demande et ouvrir ${esc(ia.label)}`}</button>
       <div class="rappel-captures" id="bloc-rappel" ${v.captures ? '' : 'hidden'}>
         <p class="petit"><strong>${esc(ia.label)} n'a pas compris quoi faire des captures</strong> (il les décrit, ou pose une question) ? Touchez ce bouton, puis dans la même conversation, joignez à nouveau vos captures, collez ce message et envoyez.</p>
@@ -242,6 +262,7 @@ export async function renderAtelier(view, params) {
     answer: el.answer.value,
     captures: $('#f-captures', view).checked,
     plusieurs: $('#f-captures', view).checked && $('#f-plusieurs', view).checked,
+    decoupe: $('#f-captures', view).checked && !!$('#f-decoupe', view)?.checked,
     ...Object.fromEntries(NOTICE_FIELDS.map(([k]) => [k, $(`#f-${k}`, view).value.trim()])),
   });
   const updateCount = () => {
@@ -288,13 +309,23 @@ export async function renderAtelier(view, params) {
   // Consignes de l'étape 3 : un seul message, ou plusieurs (plus de 10 captures).
   const updatePlusieurs = () => {
     const on = $('#f-captures', view).checked;
-    const plus = on && $('#f-plusieurs', view).checked;
-    $('#case-plusieurs', view).hidden = !on;
-    $('#aide-avec-captures', view).hidden = !on || plus;
+    const decoupe = on && !!$('#f-decoupe', view)?.checked;
+    const plus = on && $('#f-plusieurs', view).checked && !decoupe;
+    // Le découpage se fait toujours en plusieurs messages : la case « Plus de 10 captures » est alors inutile.
+    $('#case-plusieurs', view).hidden = !on || decoupe;
+    if ($('#case-decoupe', view)) $('#case-decoupe', view).hidden = !on;
+    if ($('#aide-decoupe', view)) $('#aide-decoupe', view).hidden = !decoupe;
+    $('#aide-avec-captures', view).hidden = !on || plus || decoupe;
     $('#aide-plusieurs', view).hidden = !plus;
+    $('#copier', view).textContent = decoupe ? `Copier la demande de découpage et ouvrir ${ia.label}` : suiteMode ? 'Copier la demande « refaire tout le résumé »' : `Copier la demande et ouvrir ${ia.label}`;
+    $('#bloc-rappel', view).hidden = !on || decoupe;
     if ($('#aide-suite', view)) $('#aide-suite', view).hidden = plus;
     if ($('#aide-plusieurs-suite', view)) $('#aide-plusieurs-suite', view).hidden = !plus;
   };
+  $('#f-decoupe', view)?.addEventListener('change', () => {
+    updatePlusieurs();
+    saveDraft(draftKey, readForm());
+  });
   $('#f-plusieurs', view).addEventListener('change', () => {
     if ($('#f-plusieurs-suite', view)) $('#f-plusieurs-suite', view).checked = $('#f-plusieurs', view).checked;
     updatePlusieurs();
@@ -310,7 +341,6 @@ export async function renderAtelier(view, params) {
     $('#aide-captures', view).hidden = !on;
     updatePlusieurs();
     $('#aide-sans-captures', view).hidden = on;
-    $('#bloc-rappel', view).hidden = !on;
     // En mode captures, la zone de texte est masquée (sauf si elle contient déjà du texte).
     const empty = !el.passages.value.trim();
     $('#bloc-passages', view).hidden = on && empty;
@@ -360,6 +390,7 @@ export async function renderAtelier(view, params) {
     if (n > step && !canLeave(n)) return;
     goTo(n);
   });
+  updatePlusieurs();
   // La suite d'un chapitre se fait toujours avec des captures.
   if (suiteMode && !$('#f-captures', view).checked) $('#f-captures', view).click();
   goTo(livreSeul ? 1 : suiteMode ? (v.answer.trim() ? 4 : 3) : savedStep(draftKey) || (v.answer.trim() ? 4 : book ? 2 : 1), { scroll: false });
@@ -407,10 +438,14 @@ export async function renderAtelier(view, params) {
     } else {
       base = { ...book, ...meta };
     }
-    const rec = { ...(part || newPart()), passages, captures: f.captures };
+    const nouvelle = apres && !part
+      ? newPart({ prevu: { mode: 'manuel', chapitre: apres.fiche.chapitre || '', partie: apres.fiche.partie || '', section: '' } })
+      : newPart();
+    const rec = { ...(part || nouvelle), passages, captures: f.captures };
     // Une nouvelle fiche dans un livre marqué « terminé » : le livre redevient en cours.
     if (!part && base.termine) base = { ...base, termine: 0 };
-    book = await saveBook(withPart(base, rec));
+    // Nouvelle section : rangée juste après la fiche choisie, pas à la fin du livre.
+    book = await saveBook(apres && !part ? withPartsAfter(base, apres.id, [rec]) : withPart(base, rec));
     couv.markSaved();
     updateNoticeBtn();
     part = partsOf(book).find((p) => p.id === rec.id);
@@ -563,6 +598,13 @@ export async function renderAtelier(view, params) {
     const saved = await persist();
     if (!saved) return;
     setSuite(false);
+    if (readForm().decoupe) {
+      await copyAndOpen(
+        buildDecoupagePrompt(saved),
+        `Demande copiée ✓ Joignez les 10 premières captures, collez la demande, envoyez. Puis les captures suivantes, 10 par 10, et écrivez ${MOT_FIN}. Recollez le découpage à l'étape 4.`,
+      );
+      return;
+    }
     const plus = readForm().plusieurs;
     await copyAndOpen(
       buildPrompt({ ...saved, plusieurs: plus }),
@@ -619,9 +661,40 @@ export async function renderAtelier(view, params) {
     }
   });
 
+  /**
+   * Réponse « découpage » d'un long chapitre : la fiche en cours devient la section 1, les autres
+   * sections sont créées juste après elle (à faire), puis l'écran « section 1 sur N » s'ouvre.
+   */
+  async function ajouterDecoupage(box) {
+    const d = parseDecoupage(el.answer.value);
+    if (!d.ok) {
+      box.hidden = false;
+      box.innerHTML = `<p><strong>Ce n'est pas un découpage.</strong></p><p class="petit">${esc(d.error)}</p>
+        <p class="petit">Si ${esc(ia.label)} a déjà rédigé un résumé au lieu du découpage, décochez « Chapitre long » à l'étape 2 : la réponse sera ajoutée comme une fiche ordinaire.</p>`;
+      return;
+    }
+    const saved = await persist();
+    if (!saved) return;
+    // Pas de partie dans le découpage : celle du chapitre précédent, s'il y en a une.
+    const at = parts.findIndex((p) => p.id === part.id);
+    const partie = d.partie || (at >= 0 ? parts.slice(0, at) : parts).reverse().find((p) => p.fiche?.partie)?.fiche.partie || '';
+    const base = { mode: 'decoupage', chapitre: d.chapitre, partie, total: d.sections.length };
+    const premiere = { ...part, captures: true, prevu: { ...base, n: 1, section: d.sections[0] } };
+    const autres = d.sections.slice(1).map((section, k) => newPart({ captures: true, prevu: { ...base, n: k + 2, section } }));
+    book = await saveBook(withPartsAfter(withPart(book, premiere), part.id, autres));
+    clearDraft(draftKey);
+    saveStep(draftKey, 0);
+    toast(`Découpage enregistré ✓ ${pluralize(d.sections.length, 'section', 'sections')}. Maintenant, la fiche de la section 1.`, 'ok', 7000);
+    await renderSection(view, { book, part: partsOf(book).find((p) => p.id === part.id) });
+  }
+
   $('#ajouter', view).addEventListener('click', async () => {
     const box = $('#erreurs', view);
     box.hidden = true;
+    if (readForm().decoupe && !part?.fiche) {
+      await ajouterDecoupage(box);
+      return;
+    }
     const result = parseAnswer(el.answer.value);
     if (!result.ok) {
       box.hidden = false;
@@ -684,7 +757,14 @@ export async function renderAtelier(view, params) {
       const before = (at >= 0 ? all.slice(0, at) : all).reverse();
       result.fiche.partie = part.fiche?.partie || before.find((p) => p.fiche?.partie)?.fiche.partie || '';
     }
-    book = await saveBook(withPart({ ...book, ...patch }, { ...part, ...chap, passages: allPassages, fiche: result.fiche, ficheEditedByHand: false }));
+    // Section d'un chapitre : même partie et même chapitre que les autres sections, pour rester ensemble.
+    if (part.prevu) {
+      result.fiche.chapitre = part.prevu.chapitre || result.fiche.chapitre;
+      result.fiche.partie = part.prevu.partie || result.fiche.partie;
+      result.fiche.section = part.prevu.section || result.fiche.section || 'Section';
+    }
+    const { prevu: _fait, ...partSansPrevu } = part;
+    book = await saveBook(withPart({ ...book, ...patch }, { ...partSansPrevu, ...chap, passages: allPassages, fiche: result.fiche, ficheEditedByHand: false }));
     setSuite(false);
     clearDraft(draftKey);
     saveStep(draftKey, 0);

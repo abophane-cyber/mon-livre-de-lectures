@@ -11,6 +11,7 @@ const SECTION_RULES = [
   // Rubriques d'avis ou de commentaires de l'IA : ignorées (l'utilisateur ne veut que le résumé).
   ['_ignore', /^(mon |notre )?(avis( personnel| critique)?|analyse( critique| personnelle)?|critique|commentaires?( personnels?)?|appreciation( personnelle)?|evaluation|note( globale| finale)?|points? forts?( et (points? )?faibles?)?|points? faibles?|forces et (faiblesses|limites)|limites( du livre)?|pourquoi lire ce livre|ressenti|mon ressenti|impressions?|verdict|recommandation|conclusion( personnelle)?|en conclusion|bilan|pour aller plus loin|suggestions? de lecture|lectures? complementaires?|questions? (de reflexion|pour aller plus loin|de discussion))$/],
   ['partie', /^(partie|titre de la partie|partie du livre)$/],
+  ['section', /^(section|titre de la section)$/],
   ['chapitre', /^(chapitre|titre du chapitre|chapitre resume|chapitre concerne)$/],
   ['genre', /^(genre|type de livre|categorie)$/],
   ['accroche', /^(accroche|en une phrase|en bref|le livre en une phrase|pitch)$/],
@@ -209,8 +210,8 @@ function notice(lines) {
 
 /** Sépare « PARTIE : … CHAPITRE : … GENRE : … » écrits sur une même ligne (libellés en majuscules). */
 export function splitHeaderLine(line) {
-  if (!/^\s*(?:\*\*)?(?:PARTIE|CHAPITRE|GENRE)\b/i.test(line)) return [line];
-  return line.split(/\s+(?=(?:\*\*)?(?:CHAPITRE|GENRE)\s*(?:\*\*)?\s*[:：])/);
+  if (!/^\s*(?:\*\*)?(?:PARTIE|CHAPITRE|SECTION|GENRE)\b/i.test(line)) return [line];
+  return line.split(/\s+(?=(?:\*\*)?(?:CHAPITRE|SECTION|GENRE)\s*(?:\*\*)?\s*[:：])/);
 }
 
 /**
@@ -283,6 +284,10 @@ export function parseTextAnswer(text) {
   if (buckets.partie) {
     const p = (paragraphs(buckets.partie)[0] || '').replace(/\.$/, '');
     if (p && !EMPTY_VALUE.test(p) && !isRubrique(p) && !/tel qu.il appara|laisse vide|ou rien|pas de (titre|partie)|aucune? (titre|partie)|^\[.*\]$/i.test(p)) data.partie = p;
+  }
+  if (buckets.section) {
+    const c = (paragraphs(buckets.section)[0] || '').replace(/\.$/, '');
+    if (c && !EMPTY_VALUE.test(c) && !isRubrique(c) && !/^\[.*\]$/.test(c)) data.section = c;
   }
   if (buckets.genre) data.genre = one('genre').replace(/\.$/, '');
   if (buckets.accroche) data.accroche = one('accroche');

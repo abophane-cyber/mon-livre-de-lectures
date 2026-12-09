@@ -1,6 +1,6 @@
 // Vue « Mon livre » : sommaire puis toutes les fiches, comme un livre.
 import { deleteBook, getOrder, getSettings, liveBooks, saveBook, setOrder } from '../db.js';
-import { chapterIndex, chapterOf, flatten, isComplete, partOf, partsOf, readyFiches, withoutPart } from '../fiches.js';
+import { chapterIndex, chapterOf, flatten, headOf, isComplete, partOf, partsOf, readyFiches, sectionInfo, withoutPart } from '../fiches.js';
 import { SORTS, allThemes, hasTheme, searchBook, sortBooks, themesOf } from '../books.js';
 import { buildFixPrompt } from '../prompt.js';
 import { NOTICE_FIELDS } from '../notice.js';
@@ -211,19 +211,25 @@ function renderNotice(book) {
   return parts.join('');
 }
 
-function renderPart(book, part, i, n) {
+function renderPart(book, part, i, n, si = null) {
   const fb = flatten(book, part);
   const q = `${esc(book.id)}?f=${esc(part.id)}`;
-  const ch = chapterOf(part.fiche, i, n); // i : rang parmi les chapitres (voir renderParts)
+  const ch = chapterOf(headOf(part), i, n); // i : rang parmi les chapitres (voir renderParts)
   const body = part.fiche
     ? renderFiche(fb)
-    : `<div class="attente"><p>Cette fiche attend encore son résumé${part.passages?.length ? ' (texte enregistré)' : ''}.</p>
+    : part.prevu?.mode === 'decoupage'
+      ? `<div class="attente"><p>Cette section attend sa fiche.</p>
+       <a class="btn primaire" href="#/livre/${q}">Faire la fiche de cette section</a></div>`
+      : `<div class="attente"><p>Cette fiche attend encore son résumé${part.passages?.length ? ' (texte enregistré)' : ''}.</p>
        <a class="btn primaire" href="#/livre/${q}">Terminer la fiche</a></div>`;
-  const tete = ch.label || ch.titre ? '' : 'Fiche';
-  return `<details class="fiche-partie" id="fi-${esc(part.id)}" data-fi="${esc(part.id)}"${isOpen(part.id, n) ? ' open' : ''}>
+  // Section d'un long chapitre : « Section 2 » et son titre (le chapitre est affiché au-dessus).
+  const label = si ? [ch.label, `Section ${si.n}`].filter(Boolean).join(" · ") : ch.label;
+  const titre = si ? si.titre : ch.titre;
+  const tete = label || titre ? '' : 'Fiche';
+  return `<details class="fiche-partie${si ? ' fiche-section' : ''}" id="fi-${esc(part.id)}" data-fi="${esc(part.id)}"${isOpen(part.id, n) ? ' open' : ''}>
     <summary class="fiche-tete">
-      ${ch.label ? `<span class="partie-num">${esc(ch.label)}</span>` : ''}
-      ${ch.titre ? `<span class="chapitre-resume">${esc(ch.titre)}</span>` : ''}
+      ${label ? `<span class="partie-num">${esc(label)}</span>` : ''}
+      ${titre ? `<span class="chapitre-resume">${esc(titre)}</span>` : ''}
       ${tete ? `<span class="chapitre-resume">${tete}</span>` : ''}
       ${part.fiche ? '' : '<span class="badge">à terminer</span>'}
     </summary>
@@ -235,6 +241,7 @@ function renderPart(book, part, i, n) {
       ${plusMenu([
         part.fiche ? `<a class="btn" href="#/livre/${q}&suite=1">Ajouter la suite (nouvelles captures)</a>` : "",
         part.fiche ? `<a class="btn" href="#/livre/${q}">Refaire le résumé</a>` : "",
+        part.fiche?.chapitre && !book.termine ? `<a class="btn" href="#/livre/${esc(book.id)}?f=nouvelle&apres=${esc(part.id)}">Ajouter une section après celle-ci (même chapitre)</a>` : "",
         `<button class="btn danger" data-action="supprimer-fiche" data-id="${esc(book.id)}" data-fi="${esc(part.id)}">Supprimer cette fiche</button>`,
       ])}
     </div>
@@ -251,7 +258,7 @@ function partHeading(pt) {
 function partStarts(parts) {
   let prev = null;
   return parts.map((p) => {
-    const pt = partOf(p.fiche);
+    const pt = partOf(headOf(p));
     const start = pt && pt.key !== prev ? pt : null;
     prev = pt ? pt.key : null;
     return start;
@@ -262,7 +269,16 @@ function partStarts(parts) {
 function renderParts(book, parts) {
   const starts = partStarts(parts);
   return parts
-    .map((p, i) => `${starts[i] ? `<h3 class="partie-livre">${partHeading(starts[i])}</h3>` : ''}${renderPart(book, p, chapterIndex(parts, i), parts.length)}`)
+    .map((p, i) => {
+      const si = sectionInfo(parts, i);
+      // Premier morceau d'un chapitre découpé : le titre du chapitre, une fois, au-dessus de ses sections.
+      let tete = '';
+      if (si?.first) {
+        const ch = chapterOf(headOf(p), chapterIndex(parts, i), parts.length);
+        tete = `<h4 class="chapitre-groupe">${ch.label ? `<span class="partie-num">${esc(ch.label)}</span>` : ''}${ch.titre ? `<span class="chapitre-resume">${esc(ch.titre)}</span>` : ''}<span class="nb-sections">${pluralize(si.total, 'section', 'sections')}</span></h4>`;
+      }
+      return `${starts[i] ? `<h3 class="partie-livre">${partHeading(starts[i])}</h3>` : ''}${tete}${renderPart(book, p, chapterIndex(parts, i), parts.length, si)}`;
+    })
     .join('');
 }
 
@@ -270,17 +286,21 @@ function renderParts(book, parts) {
 function tocChapters(book) {
   const parts = partsOf(book);
   const items = parts
-    .map((p, i) => ({ p, ch: chapterOf(p.fiche, chapterIndex(parts, i), parts.length) }))
+    .map((p, i) => ({ p, ch: chapterOf(headOf(p), chapterIndex(parts, i), parts.length), si: sectionInfo(parts, i) }))
     .filter(({ ch }) => ch.label);
   if (!items.length) return '';
   const starts = new Map(partStarts(parts).map((pt, i) => [parts[i].id, pt]));
   const key = `s-${book.id}`;
   return `<details class="toc-details" data-fi="${esc(key)}"${isOpen(key, 0) ? ' open' : ''}>
-    <summary class="sommaire-titre toc-sommaire">Sommaire <span class="toc-nb">(${pluralize(items.length, 'chapitre', 'chapitres')})</span></summary>
+    <summary class="sommaire-titre toc-sommaire">Sommaire <span class="toc-nb">(${pluralize(items.filter(({ si }) => !si || si.first).length, 'chapitre', 'chapitres')})</span></summary>
     <ol class="toc-chapitres">${items
-    .map(({ p, ch }) => {
+    .map(({ p, ch, si }) => {
       const pt = starts.get(p.id);
-      return `${pt ? `<li class="toc-partie">${partHeading(pt)}</li>` : ''}<li><a href="#/?ch=${esc(book.id)}&fi=${esc(p.id)}"><span class="c">${esc(ch.label)}</span>${ch.titre ? ` ${esc(ch.titre)}` : ''}</a></li>`;
+      const lien = `#/?ch=${esc(book.id)}&fi=${esc(p.id)}`;
+      // Sections d'un chapitre découpé : en retrait sous le chapitre.
+      const section = si ? `<li class="toc-section"><a href="${lien}"><span class="c">${si.n}.</span> ${esc(si.titre || `Section ${si.n}`)}</a></li>` : '';
+      if (si && !si.first) return section;
+      return `${pt ? `<li class="toc-partie">${partHeading(pt)}</li>` : ''}<li><a href="${lien}"><span class="c">${esc(ch.label)}</span>${ch.titre ? ` ${esc(ch.titre)}` : ''}</a></li>${section}`;
     })
     .join('')}</ol></details>`;
 }

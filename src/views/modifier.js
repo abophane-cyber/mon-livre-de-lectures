@@ -57,6 +57,8 @@ export async function renderModifier(view, params) {
       <label class="bloc">Titre du chapitre
         <span class="petit">(par exemple « Introduction : Un monde à découvrir » ou « Chapitre 3 : La crise »)</span>
         <input name="chapitre" value="${esc(f.chapitre)}" autocomplete="off"></label>
+      <label class="bloc">Section du chapitre <span class="petit">(facultatif : pour un long chapitre fait en plusieurs fiches, par exemple « Les premiers signes (p. 45-55) ». Les fiches qui se suivent avec le même titre de chapitre se rangent ensemble.)</span>
+        <input name="section" value="${esc(f.section || '')}" autocomplete="off"></label>
     </div>
     <label class="bloc">Accroche (une phrase)<textarea name="accroche" rows="2">${esc(f.accroche)}</textarea></label>
     <label class="bloc">Résumé <span class="petit">(une ligne vide entre les paragraphes)</span>
@@ -199,6 +201,7 @@ export async function renderModifier(view, params) {
       genre: val('genre'),
       partie: val('partie'),
       chapitre: val('chapitre'),
+      section: val('section'),
       accroche: val('accroche'),
       resume: val('resume').split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean),
       personnages_titre: val('personnages_titre'),
