@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4",
-  "notes": "Modifier une fiche : page plus simple, titre du chapitre en premier ; l'introduction et la conclusion ne sont plus numérotées « Chapitre 1 » ; remplissage automatique par ISBN : titre, auteur, date et couverture des livres récents retrouvés.",
-  "url": "https://github.com/abophane-cyber/mon-livre-de-lectures/releases/download/apk-v5/Mon-livre-de-lectures.apk"
+  "versionCode": 6,
+  "versionName": "1.5",
+  "notes": "Page du livre : bouton « Modifier les informations du livre » bien visible ; chapitres mieux reconnus (Introduction, Conclusion…) quand ChatGPT colle les lignes PARTIE, CHAPITRE et GENRE ; le genre ne s'affiche plus comme titre.",
+  "url": "https://github.com/abophane-cyber/mon-livre-de-lectures/releases/download/apk-v6/Mon-livre-de-lectures.apk"
 }
