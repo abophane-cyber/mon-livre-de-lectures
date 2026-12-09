@@ -343,6 +343,7 @@ function renderBook(book) {
         <h2 data-action="replier-livre" data-id="${esc(book.id)}" title="Replier ou déplier ce livre">${esc(book.title)}</h2>
         ${meta ? `<p class="meta">${meta}</p>` : ''}
         ${renderInfos(book)}
+        <a class="btn modifier-livre" href="#/modifier/${esc(book.id)}?notice=1">✎ Modifier les informations du livre</a>
       </div>
     </div>
     <hr class="filet">
@@ -361,7 +362,6 @@ function renderBook(book) {
       ${ready > 1 ? `<button class="btn" data-action="fichea4" data-id="${esc(book.id)}">Toutes les fiches A4 du livre (${ready})</button>` : ''}
       ${ready && !book.resumeGeneral ? `<a class="btn" href="#/general/${esc(book.id)}">Résumé général de toutes les fiches</a>` : ''}
       ${plusMenu([
-        `<a class="btn" href="#/modifier/${esc(book.id)}?notice=1">Informations du livre (ISBN, éditeur…)</a>`,
         `<button class="btn danger" data-action="supprimer" data-id="${esc(book.id)}">${parts.length > 1 ? 'Supprimer le livre et ses fiches' : parts.length ? 'Supprimer le livre et sa fiche' : 'Supprimer le livre'}</button>`,
       ])}
     </div>

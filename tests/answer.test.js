@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAnswer, buildPrompt, buildNoticePrompt } from '../src/prompt.js';
+import { parseTextAnswer } from '../src/answer.js';
 
 // 1. Réponse copiée avec le bouton « Copier » de Claude (titres « ## », gras, citation « > »), avec du texte autour.
 const MARKDOWN = `Voici la fiche de lecture demandée :
@@ -308,4 +309,11 @@ Le texte du résumé.
   assert.equal(r.ok, true);
   assert.ok(!JSON.stringify(r.fiche).includes('\\'));
   assert.match(JSON.stringify(r.fiche), /Dette publique/);
+});
+
+test('lignes PARTIE, CHAPITRE et GENRE collées en une seule ligne à la copie', () => {
+  const a = parseTextAnswer("PARTIE : CHAPITRE : Introduction – Le seul véritable voyage GENRE : Essai\n\n## RÉSUMÉ\nUn résumé assez long pour que la lecture de la réponse le prenne bien en compte ici.");
+  assert.equal(a.partie, undefined);
+  assert.equal(a.chapitre, 'Introduction – Le seul véritable voyage');
+  assert.equal(a.genre, 'Essai');
 });

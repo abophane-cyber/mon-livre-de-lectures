@@ -246,3 +246,13 @@ test('mergeBackup : livre supprimé ici après sa dernière modification → sig
   assert.equal(r.books.find((b) => b.id === 'r').deleted, true);
   assert.deepEqual(r.deletedHere.map((b) => b.id), ['r']);
 });
+
+test('fiches déjà enregistrées : chapitre et genre retirés de la partie', async () => {
+  const { fixHeaders } = await import('../src/fiches.js');
+  assert.deepEqual(fixHeaders({ partie: 'CHAPITRE : Introduction – Le seul véritable voyage GENRE : Essai', chapitre: '', genre: '' }),
+    { partie: '', chapitre: 'Introduction – Le seul véritable voyage', genre: 'Essai' });
+  assert.deepEqual(fixHeaders({ partie: 'Première partie. Les sens CHAPITRE : La vue', chapitre: '', genre: 'Essai' }),
+    { partie: 'Première partie. Les sens', chapitre: 'La vue', genre: 'Essai' });
+  const ok = { partie: 'Partie 2 : Les marchés', chapitre: 'x', genre: 'y' };
+  assert.equal(fixHeaders(ok), ok);
+});

@@ -286,6 +286,7 @@ mark {
 .tete-livre { display: flex; gap: 18px; align-items: flex-start; }
 .tete-livre > div { flex: 1; min-width: 0; }
 .couv-livre { display: block; width: 92px; height: auto; border-radius: 3px; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
+.modifier-livre { margin-top: 12px; font-size: 0.9rem; }
 @media (min-width: 600px) { .couv-livre { width: 120px; } }
 .couverture-bloc p { margin: 0 0 8px; }
 .couverture-apercu { flex: 0 0 110px; }

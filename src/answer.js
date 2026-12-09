@@ -206,6 +206,12 @@ function notice(lines) {
   return out;
 }
 
+/** Sépare « PARTIE : … CHAPITRE : … GENRE : … » écrits sur une même ligne (libellés en majuscules). */
+export function splitHeaderLine(line) {
+  if (!/^\s*(?:\*\*)?(?:PARTIE|CHAPITRE|GENRE)\b/i.test(line)) return [line];
+  return line.split(/\s+(?=(?:\*\*)?(?:CHAPITRE|GENRE)\s*(?:\*\*)?\s*[:：])/);
+}
+
 /**
  * Transforme la réponse texte en objet du même modèle que l'ancien JSON
  * (seules les rubriques trouvées sont présentes). Renvoie null si aucune rubrique n'est reconnue.
@@ -220,6 +226,8 @@ export function parseTextAnswer(text) {
     // Tout autre « \ » restant n'a rien à faire dans une fiche.
     .replace(/\\/g, '')
     .split('\n')
+    // « PARTIE : CHAPITRE : Introduction GENRE : Essai » (lignes collées à la copie) : une ligne par libellé.
+    .flatMap(splitHeaderLine)
     .filter((l) => !/^\s*```/.test(l) && !/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(l));
   // _pre = texte avant le premier titre ; _autre = rubriques que l'on ne reconnaît pas.
   const buckets = { _pre: [], _autre: [], _ignore: [] };

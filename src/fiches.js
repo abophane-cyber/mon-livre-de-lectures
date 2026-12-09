@@ -41,7 +41,7 @@ export function partsOf(book) {
   // « p-undefined » : fiche vide créée par erreur avec les livres neufs (ancienne version de l'appli).
   return (normalizeBook(book)?.fiches || [])
     .filter((p) => !p.deleted && !(p.id === 'p-undefined' && !p.fiche && !p.passages?.length))
-    .map((p) => (p.fiche ? { ...p, fiche: unescapeFiche(p.fiche) } : p));
+    .map((p) => (p.fiche ? { ...p, fiche: fixHeaders(unescapeFiche(p.fiche)) } : p));
 }
 
 /**
@@ -54,7 +54,7 @@ export function flatten(book, part) {
     ...bookOnly(book),
     passages: part.passages || [],
     captures: !!part.captures,
-    fiche: unescapeFiche(part.fiche) || null,
+    fiche: fixHeaders(unescapeFiche(part.fiche)) || null,
     ficheEditedByHand: !!part.ficheEditedByHand,
     // La bibliographie du chapitre (celle de la fiche) ; celle du livre devient « générale ».
     bibliographie: part.bibliographie || [],
@@ -75,6 +75,27 @@ function unescapeFiche(v) {
   if (Array.isArray(v)) return v.map(unescapeFiche);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unescapeFiche(x)]));
   return v;
+}
+
+/**
+ * Fiches enregistrées avant la correction de la lecture des réponses : « PARTIE : CHAPITRE : Introduction –
+ * Le voyage GENRE : Essai », collé en une seule ligne, s'était retrouvé tout entier dans la partie.
+ * On remet chaque morceau à sa place, sans écraser un chapitre ou un genre déjà rempli.
+ */
+export function fixHeaders(fiche) {
+  const p = String(fiche?.partie || '');
+  if (!/(?:^|\s)(?:CHAPITRE|GENRE)\s*[:：]/i.test(p)) return fiche;
+  const out = { ...fiche, partie: '' };
+  const re = /(?:^|\s)(PARTIE|CHAPITRE|GENRE)\s*[:：]\s*(.*?)(?=\s+(?:PARTIE|CHAPITRE|GENRE)\s*[:：]|$)/gi;
+  for (const m of p.matchAll(re)) {
+    const k = m[1].toLowerCase();
+    const v = m[2].trim().replace(/\.$/, '');
+    if (v && (k === 'partie' || !String(fiche[k] || '').trim())) out[k] = v;
+  }
+  // Texte avant le premier libellé (la vraie partie, si la ligne PARTIE en avait une).
+  const before = p.match(/^(.*?)\s*(?:^|\s)(?:CHAPITRE|GENRE)\s*[:：]/i)?.[1].trim();
+  if (before && !/^PARTIE\s*[:：]?$/i.test(before)) out.partie = before.replace(/^PARTIE\s*[:：]\s*/i, '');
+  return out;
 }
 
 /** Toutes les fiches terminées des livres donnés, dans l'ordre des livres. */
