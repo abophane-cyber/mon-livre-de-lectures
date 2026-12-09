@@ -3,9 +3,9 @@
 // Un livre peut avoir plusieurs fiches (une par chapitre) : #/livre/<livre>?f=<fiche> ou ?f=nouvelle.
 import { findBookByKey, getBook, saveBook } from '../db.js';
 import { parseClippings } from '../clippings.js';
-import { LANGUES, LONGUEURS, buildCapturesReminder, buildContinuationPrompt,buildFixPrompt, buildNoticePrompt, buildPrompt, checkCitations, parseAnswer } from '../prompt.js';
+import { LANGUES, LONGUEURS, MOT_FIN, buildCapturesReminder, buildContinuationPrompt,buildFixPrompt, buildNoticePrompt, buildPrompt, checkCitations, parseAnswer } from '../prompt.js';
 import { applyNotice } from '../notice.js';
-import { mergeSuite } from '../fusion.js';
+import { mergeSuite, suiteReport } from '../fusion.js';
 import { canPaste, copyText, openExternal, pasteText } from '../download.js';
 import { NOTICE_FIELDS } from '../fichea4.js';
 import { flatten, newPart, partsOf, withPart } from '../fiches.js';
@@ -78,6 +78,7 @@ export async function renderAtelier(view, params) {
     lang: draft.lang ?? book?.lang ?? 'français',
     length: draft.length ?? book?.length ?? 'moyen',
     captures: draft.captures ?? part?.captures ?? lastPart?.captures ?? false,
+    plusieurs: draft.plusieurs ?? false,
     passages: draft.passages ?? joinPassages(part?.passages),
     answer: draft.answer ?? '',
     ...Object.fromEntries(NOTICE_FIELDS.map(([k]) => [k, draft[k] ?? book?.[k] ?? ''])),
@@ -85,13 +86,35 @@ export async function renderAtelier(view, params) {
   const hasNotice = NOTICE_FIELDS.some(([k]) => v[k]);
   const ia = currentIa();
   const livreSeul = !!params.livreSeul;
+  // « Ajouter la suite (nouvelles captures) » : la page va droit à la demande « suite du chapitre ».
+  const suiteMode = !!params.suite && !!part?.fiche;
+  const plusieursHtml = (id) => `<ol class="petit instructions" id="${id}" ${v.captures && v.plusieurs ? '' : 'hidden'}>
+        <li>Touchez le bouton ci-dessous : la demande est copiée et ${esc(ia.label)} s'ouvre.</li>
+        <li>Joignez vos <strong>10 premières captures</strong>, collez la demande dans le même message, et envoyez. ${esc(ia.label)} répond « Reçu ».</li>
+        <li>Joignez les <strong>10 captures suivantes</strong> et envoyez, sans rien écrire. Recommencez jusqu'à la dernière capture.</li>
+        <li>Écrivez <strong>${MOT_FIN}</strong> et envoyez : ${esc(ia.label)} rédige ${id === 'aide-plusieurs-suite' ? 'la fiche de tout le chapitre' : 'le résumé de tout'}.</li>
+      </ol>`;
+  const suiteHtml = `<div class="notice-seule${suiteMode ? ' suite-principale' : ''}" id="bloc-suite">
+      ${suiteMode
+        ? `<ol class="petit instructions" id="aide-suite" ${v.plusieurs ? 'hidden' : ''}>
+            <li>Touchez le bouton ci-dessous : la demande (avec le résumé déjà fait) est copiée et ${esc(ia.label)} s'ouvre.</li>
+            <li>Dans <strong>une nouvelle conversation</strong>, joignez les captures de la suite (10 au plus), collez la demande dans le même message, et envoyez.</li>
+            <li>Copiez la réponse, puis « J'ai la réponse » plus bas.</li>
+          </ol>
+          <label class="case-simple"><input type="checkbox" id="f-plusieurs-suite"${v.plusieurs ? ' checked' : ''}>
+            <span><strong>Plus de 10 captures</strong> : je les enverrai en plusieurs messages, dans la même conversation</span></label>
+          ${plusieursHtml('aide-plusieurs-suite')}
+          <p class="petit">La suite s'ajoute à cette fiche : même titre, et les idées, notions et références déjà là ne sont pas répétées.</p>`
+        : `<p class="petit"><strong>La suite du chapitre, avec d'autres captures ?</strong> Touchez ce bouton : la demande contient le résumé déjà fait. Dans <strong>une nouvelle conversation</strong> ${esc(ia.label)}, joignez les captures suivantes, collez la demande dans le même message, envoyez, puis recollez la réponse à l'étape 4. La suite s'ajoute à cette fiche, sans répéter les idées, notions et références déjà là.</p>`}
+      <button class="btn${suiteMode ? ' primaire' : ''}" id="copier-suite">${suiteMode ? `Copier la demande et ouvrir ${esc(ia.label)}` : 'Copier la demande « suite du chapitre »'}</button>
+    </div>`;
 
   view.innerHTML = `<section class="page atelier">
-    <h1>${livreSeul ? 'Nouveau livre' : adding ? `Nouvelle fiche pour « ${esc(book.title)} »` : book ? `Compléter « ${esc(book.title)} »` : 'Nouvelle fiche'}</h1>
+    <h1>${livreSeul ? 'Nouveau livre' : adding ? `Nouvelle fiche pour « ${esc(book.title)} »` : suiteMode ? `Ajouter la suite — « ${esc(book.title)} »` : book ? `Refaire le résumé — « ${esc(book.title)} »` : 'Nouvelle fiche'}</h1>
     ${livreSeul ? '<p class="petit">Ajoutez le livre à votre bibliothèque. Vous écrirez ensuite ses fiches (une par chapitre si vous voulez) avec « Nouvelle fiche ».</p>' : ''}
     ${part?.fiche?.chapitre ? `<p class="meta">${esc(part.fiche.chapitre)}</p>` : ''}
     ${adding && parts.length ? `<p class="petit">Ce livre a déjà ${pluralize(parts.length, 'fiche', 'fiches')}. Donnez le texte d'un autre chapitre (ou joignez ses captures) : il aura sa propre fiche, à la suite des autres.</p>` : ''}
-    ${part?.fiche ? '<p class="petit">Ajoutez du texte à la fin si vous voulez, puis refaites le résumé : la nouvelle réponse remplacera cette fiche (les autres fiches du livre ne changent pas).</p>' : ''}
+    ${part?.fiche && !suiteMode ? '<p class="petit">Ajoutez du texte à la fin si vous voulez, puis refaites le résumé : la nouvelle réponse remplacera cette fiche (les autres fiches du livre ne changent pas).</p>' : ''}
 
     <ol class="etapes-nav" aria-label="Étapes"${livreSeul ? ' hidden' : ''}>
       ${ETAPES.map((t, i) => `<li><button type="button" data-aller="${i + 1}"><span class="pastille">${i + 1}</span><span class="etapes-nom">${t}</span></button></li>`).join('')}
@@ -145,6 +168,8 @@ export async function renderAtelier(view, params) {
       <label class="case-simple captures"><input type="checkbox" id="f-captures"${v.captures ? ' checked' : ''}>
         <span>J'ai des <strong>captures d'écran</strong> du texte à résumer (je les joindrai dans ${esc(ia.label)})</span></label>
       <p class="petit" id="aide-captures" ${v.captures ? '' : 'hidden'}>${esc(ia.label)} résumera <strong>tout le texte visible</strong> sur vos captures, surligné ou non. Ajoutez aussi, si vous voulez, une capture de la page d'informations du livre (éditeur, ISBN) ou de la bibliographie du chapitre : elles iront au verso de la fiche A4 de ce chapitre.</p>
+      <label class="case-simple" id="case-plusieurs" ${v.captures ? '' : 'hidden'}><input type="checkbox" id="f-plusieurs"${v.plusieurs ? ' checked' : ''}>
+        <span><strong>Plus de 10 captures</strong> : je les enverrai en plusieurs messages, dans la même conversation (${esc(ia.label)} en accepte 10 par message)</span></label>
       <button class="lien" id="montrer-passages" type="button" ${v.captures && !v.passages.trim() ? '' : 'hidden'}>+ Ajouter aussi du texte copié-collé</button>
       <label class="bloc" id="bloc-passages" ${v.captures && !v.passages.trim() ? 'hidden' : ''}>Le texte à résumer <span class="petit" id="compte"></span>
         <textarea id="f-passages" rows="12" placeholder="Collez ici le texte à résumer : un extrait, un chapitre, vos passages préférés…">${esc(v.passages)}</textarea>
@@ -154,24 +179,26 @@ export async function renderAtelier(view, params) {
     </div>
 
     <div class="etape" data-etape="3">
-      <h2><span class="pastille">3</span> Demander le résumé à ${esc(ia.label)}</h2>
+      <h2><span class="pastille">3</span> ${suiteMode ? 'Demander la suite' : 'Demander le résumé'} à ${esc(ia.label)}</h2>
+      ${suiteMode ? `${suiteHtml}
+      <details class="plus-champs">
+        <summary>Refaire tout le résumé à la place (la fiche sera remplacée)</summary>` : ''}
       <p class="petit" id="aide-sans-captures" ${v.captures ? 'hidden' : ''}>L'appli copie une demande complète (avec vos règles et votre texte) et ouvre ${esc(ia.label)}. Là-bas, collez-la (appui long puis « Coller » sur le téléphone, Ctrl+V sur l'ordinateur) et envoyez.</p>
-      <ol class="petit instructions" id="aide-avec-captures" ${v.captures ? '' : 'hidden'}>
+      <ol class="petit instructions" id="aide-avec-captures" ${v.captures && !v.plusieurs ? '' : 'hidden'}>
         <li>Touchez le bouton ci-dessous : la demande est copiée et ${esc(ia.label)} s'ouvre.</li>
         <li>Dans ${esc(ia.label)}, touchez <strong>+</strong> (ou l'icône photo), puis choisissez vos captures d'écran.</li>
         <li><strong>Avant d'envoyer</strong>, collez la demande dans la zone de message (appui long puis « Coller »). Les captures et la demande doivent partir <strong>dans le même message</strong>.</li>
         <li>Envoyez une seule fois.</li>
       </ol>
-      <button class="btn primaire" id="copier">Copier la demande et ouvrir ${esc(ia.label)}</button>
+      ${plusieursHtml('aide-plusieurs')}
+      <button class="btn${suiteMode ? '' : ' primaire'}" id="copier">${suiteMode ? 'Copier la demande « refaire tout le résumé »' : `Copier la demande et ouvrir ${esc(ia.label)}`}</button>
       <div class="rappel-captures" id="bloc-rappel" ${v.captures ? '' : 'hidden'}>
         <p class="petit"><strong>${esc(ia.label)} n'a pas compris quoi faire des captures</strong> (il les décrit, ou pose une question) ? Touchez ce bouton, puis dans la même conversation, joignez à nouveau vos captures, collez ce message et envoyez.</p>
         <button class="btn" id="copier-rappel">Copier le message pour les captures</button>
       </div>
+      ${suiteMode ? '</details>' : ''}
       ${part?.fiche
-        ? `<div class="notice-seule" id="bloc-suite">
-            <p class="petit"><strong>La suite du chapitre, avec d'autres captures ?</strong> (par exemple quand ${esc(ia.label)} n'accepte que 10 captures à la fois). Touchez ce bouton : la demande contient le résumé déjà fait. Dans <strong>une nouvelle conversation</strong> ${esc(ia.label)}, joignez les captures suivantes, collez la demande dans le même message, envoyez, puis recollez la réponse à l'étape 4. La suite s'ajoute à cette fiche : une seule fiche A4 pour tout le chapitre, avec le même titre, sans répéter les idées, notions et références déjà là. (Pour refaire tout le résumé à la place, utilisez plutôt le bouton « Copier la demande » ci-dessus.)</p>
-            <button class="btn" id="copier-suite">Copier la demande « suite du chapitre »</button>
-          </div>
+        ? `${suiteMode ? '' : suiteHtml}
           <div class="notice-seule">
             <p class="petit"><strong>Seulement la notice et la bibliographie ?</strong> Sans refaire le résumé : touchez ce bouton, joignez dans ${esc(ia.label)} vos captures de la page d'informations du livre (éditeur, ISBN…) ou de la bibliographie, collez, envoyez, puis recollez la réponse à l'étape 4.</p>
             <button class="btn" id="copier-notice">Copier la demande « notice et bibliographie »</button>
@@ -214,6 +241,7 @@ export async function renderAtelier(view, params) {
     passages: el.passages.value,
     answer: el.answer.value,
     captures: $('#f-captures', view).checked,
+    plusieurs: $('#f-captures', view).checked && $('#f-plusieurs', view).checked,
     ...Object.fromEntries(NOTICE_FIELDS.map(([k]) => [k, $(`#f-${k}`, view).value.trim()])),
   });
   const updateCount = () => {
@@ -257,10 +285,30 @@ export async function renderAtelier(view, params) {
     updateCount();
     updateNoticeBtn();
   };
+  // Consignes de l'étape 3 : un seul message, ou plusieurs (plus de 10 captures).
+  const updatePlusieurs = () => {
+    const on = $('#f-captures', view).checked;
+    const plus = on && $('#f-plusieurs', view).checked;
+    $('#case-plusieurs', view).hidden = !on;
+    $('#aide-avec-captures', view).hidden = !on || plus;
+    $('#aide-plusieurs', view).hidden = !plus;
+    if ($('#aide-suite', view)) $('#aide-suite', view).hidden = plus;
+    if ($('#aide-plusieurs-suite', view)) $('#aide-plusieurs-suite', view).hidden = !plus;
+  };
+  $('#f-plusieurs', view).addEventListener('change', () => {
+    if ($('#f-plusieurs-suite', view)) $('#f-plusieurs-suite', view).checked = $('#f-plusieurs', view).checked;
+    updatePlusieurs();
+    saveDraft(draftKey, readForm());
+  });
+  // Même case, répétée dans l'étape « suite » (on y arrive directement, sans passer par l'étape 2).
+  $('#f-plusieurs-suite', view)?.addEventListener('change', (e) => {
+    $('#f-plusieurs', view).checked = e.target.checked;
+    $('#f-plusieurs', view).dispatchEvent(new Event('change'));
+  });
   $('#f-captures', view).addEventListener('change', (e) => {
     const on = e.target.checked;
     $('#aide-captures', view).hidden = !on;
-    $('#aide-avec-captures', view).hidden = !on;
+    updatePlusieurs();
     $('#aide-sans-captures', view).hidden = on;
     $('#bloc-rappel', view).hidden = !on;
     // En mode captures, la zone de texte est masquée (sauf si elle contient déjà du texte).
@@ -312,7 +360,9 @@ export async function renderAtelier(view, params) {
     if (n > step && !canLeave(n)) return;
     goTo(n);
   });
-  goTo(livreSeul ? 1 : savedStep(draftKey) || (v.answer.trim() ? 4 : book ? 2 : 1), { scroll: false });
+  // La suite d'un chapitre se fait toujours avec des captures.
+  if (suiteMode && !$('#f-captures', view).checked) $('#f-captures', view).click();
+  goTo(livreSeul ? 1 : suiteMode ? (v.answer.trim() ? 4 : 3) : savedStep(draftKey) || (v.answer.trim() ? 4 : book ? 2 : 1), { scroll: false });
 
   /**
    * Enregistre le livre et la fiche en cours (création, ou nouvelle fiche dans le livre existant
@@ -513,7 +563,11 @@ export async function renderAtelier(view, params) {
     const saved = await persist();
     if (!saved) return;
     setSuite(false);
-    await copyAndOpen(buildPrompt(saved), `Demande copiée ✓ Collez-la dans ${ia.label}, puis revenez ici avec la réponse.`);
+    const plus = readForm().plusieurs;
+    await copyAndOpen(
+      buildPrompt({ ...saved, plusieurs: plus }),
+      plus ? messagePlusieurs() : `Demande copiée ✓ Collez-la dans ${ia.label}, puis revenez ici avec la réponse.`,
+    );
   });
 
   $('#copier-rappel', view).addEventListener('click', async () => {
@@ -535,11 +589,19 @@ export async function renderAtelier(view, params) {
     const saved = await persist();
     if (!saved) return;
     setSuite(true);
+    const plus = readForm().plusieurs;
     await copyAndOpen(
-      buildContinuationPrompt(saved),
-      `Demande copiée ✓ Dans une nouvelle conversation ${ia.label} : joignez les captures suivantes, collez la demande, envoyez, puis recollez la réponse à l'étape 4.`,
+      buildContinuationPrompt({ ...saved, plusieurs: plus }),
+      plus
+        ? `Dans une nouvelle conversation ${ia.label} : ${messagePlusieurs()}`
+        : `Demande copiée ✓ Dans une nouvelle conversation ${ia.label} : joignez les captures suivantes, collez la demande, envoyez, puis recollez la réponse à l'étape 4.`,
     );
   });
+
+  /** Rappel affiché après la copie, pour l'envoi des captures en plusieurs messages. */
+  function messagePlusieurs() {
+    return `Demande copiée ✓ Joignez les 10 premières captures, collez la demande, envoyez. Puis envoyez les captures suivantes, 10 par 10, et écrivez ${MOT_FIN} à la fin. Recollez ensuite la réponse à l'étape 4.`;
+  }
 
   $('#copier-notice', view)?.addEventListener('click', async () => {
     await copyAndOpen(
@@ -598,7 +660,16 @@ export async function renderAtelier(view, params) {
 
     // Suite du chapitre : la fiche du début est gardée et complétée (titres gardés, rien en double).
     const suite = isSuite() && !!saved.fiche;
+    const reponse = result.fiche;
     if (suite) result.fiche = mergeSuite(saved.fiche, result.fiche);
+    // Compte rendu : ce qui a été ajouté, et ce qui était déjà là (non répété).
+    const biblioAvant = (saved.bibliographie || []).length;
+    const rapport = suite
+      ? suiteReport(saved.fiche, reponse, result.fiche, {
+        ajout: (chapBiblio?.length ?? biblioAvant) - biblioAvant,
+        deja: (result.bibliographie || []).length - ((chapBiblio?.length ?? biblioAvant) - biblioAvant),
+      })
+      : '';
     if (!suite && saved.fiche && saved.ficheEditedByHand &&
       !confirm('Vous aviez modifié cette fiche à la main. La remplacer par cette nouvelle réponse ?')) return;
     // Passages recopiés par Claude depuis les captures d'écran : ajoutés à ceux de la fiche.
@@ -619,7 +690,9 @@ export async function renderAtelier(view, params) {
     saveStep(draftKey, 0);
     const lien = `#/?ch=${book.id}&fi=${part.id}`;
     const extra = (fromCaptures > 0 ? ` ${pluralize(fromCaptures, 'extrait recopié', 'extraits recopiés')} depuis vos captures.` : '') + noticeMsg;
-    if (missing) {
+    if (suite) {
+      toast(`Suite ajoutée à la fiche ✓ ${rapport}${result.warnings?.length ? ` ${result.warnings.join(' ')}` : ''}`, result.warnings?.length ? 'attention' : 'ok', 12000);
+    } else if (missing) {
       toast(`Fiche ajoutée.${extra} ${missing > 1 ? `${missing} citations ne figurent` : '1 citation ne figure'} pas mot pour mot dans votre texte : ${missing > 1 ? 'elles sont signalées' : 'elle est signalée'} en orange.`, 'attention', 9000);
     } else if (result.warnings?.length) {
       toast(`Fiche ajoutée ✓ ${result.warnings.join(' ')}`, 'attention', 10000);

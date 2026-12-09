@@ -233,7 +233,8 @@ function renderPart(book, part, i, n) {
       ${part.fiche ? `<button class="btn primaire" data-action="fichea4" data-id="${esc(book.id)}" data-fi="${esc(part.id)}">Fiche A4</button>` : ''}
       ${part.fiche ? `<a class="btn" href="#/modifier/${q}">Modifier le texte</a>` : ''}
       ${plusMenu([
-        part.fiche ? `<a class="btn" href="#/livre/${q}">Ajouter la suite (nouvelles captures)</a>` : '',
+        part.fiche ? `<a class="btn" href="#/livre/${q}&suite=1">Ajouter la suite (nouvelles captures)</a>` : "",
+        part.fiche ? `<a class="btn" href="#/livre/${q}">Refaire le résumé</a>` : "",
         `<button class="btn danger" data-action="supprimer-fiche" data-id="${esc(book.id)}" data-fi="${esc(part.id)}">Supprimer cette fiche</button>`,
       ])}
     </div>

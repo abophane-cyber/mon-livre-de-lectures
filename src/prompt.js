@@ -58,6 +58,15 @@ export const CONSIGNE_NEUTRE = `Résume fidèlement et de façon neutre. Ne donn
 
 const CONSIGNE_FORMAT = `Réponds directement dans la conversation, en texte simple : pas de document, pas d'artefact, pas de canvas, pas de bloc de code, pas de JSON. Suis exactement ce modèle, avec ces titres en majuscules et dans cet ordre, sans rien ajouter avant « PARTIE » ni après la dernière rubrique :`;
 
+/** Mot à envoyer à l'IA quand toutes les captures sont parties (envoi en plusieurs messages). */
+export const MOT_FIN = 'TERMINÉ';
+
+/**
+ * Plus de 10 captures (ChatGPT n'en accepte que 10 par message) : elles partent en plusieurs messages
+ * de la même conversation, et l'IA attend le mot TERMINÉ pour tout résumer d'un coup.
+ */
+const consignePlusieurs = (quoi) => `ENVOI EN PLUSIEURS MESSAGES : j'ai plus de 10 captures d'écran. Je vais te les envoyer en plusieurs messages (10 au plus par message), dans l'ordre. Tant que je n'ai pas écrit le mot ${MOT_FIN}, ne rédige rien : réponds seulement « Reçu. Envoyez la suite, ou écrivez ${MOT_FIN}. » Quand j'écris ${MOT_FIN}, rédige ${quoi} à partir de TOUTES les captures reçues dans cette conversation, dans l'ordre où je les ai envoyées, sans rien demander d'autre.`;
+
 /** Texte complet à coller dans l'IA. Avec `book.captures`, l'IA résume le texte des captures d'écran jointes. */
 export function buildPrompt(book) {
   const L = LONGUEURS[book.length] || LONGUEURS.moyen;
@@ -67,7 +76,7 @@ export function buildPrompt(book) {
   const source = captures ? 'LE TEXTE DE MES CAPTURES (et mon texte écrit ci-dessous, s\'il y en a)' : 'MON TEXTE ci-dessous';
   const debut = captures
     ? `TA TÂCHE : je t'envoie des captures d'écran de pages du livre ci-dessous (jointes à ce message, ou dans mon prochain message). Lis le texte visible sur ces images, puis rédige un résumé de ce texte, en suivant exactement les consignes et le modèle ci-dessous.
-Si tu ne vois encore aucune image, réponds seulement : « Envoyez-moi vos captures d'écran. » et attends-les ; dès que tu les reçois, rédige directement le résumé, sans rien demander d'autre.`
+${book.plusieurs ? consignePlusieurs('le résumé') : 'Si tu ne vois encore aucune image, réponds seulement : « Envoyez-moi vos captures d\'écran. » et attends-les ; dès que tu les reçois, rédige directement le résumé, sans rien demander d\'autre.'}`
     : `TA TÂCHE : rédiger le résumé du texte que je te donne ci-dessous, pour ma fiche de lecture personnelle.`;
   return `${debut}
 
@@ -124,7 +133,7 @@ export function buildContinuationPrompt(book) {
   const langue = book.lang || 'français';
   const texte = (book.passages || []).join('\n\n');
   return `TA TÂCHE : je fais la fiche de lecture d'un chapitre trop long pour être envoyé en une seule fois. Tu trouveras ci-dessous LE RÉSUMÉ DU DÉBUT DU CHAPITRE (déjà fait). Je t'envoie maintenant des captures d'écran de LA SUITE de ce chapitre (jointes à ce message, ou dans mon prochain message). Lis le texte visible sur ces captures, puis rédige UNE SEULE fiche qui couvre TOUT le chapitre : le début (d'après le résumé ci-dessous) ET la suite (d'après mes captures).
-Si tu ne vois encore aucune image, réponds seulement : « Envoyez-moi vos captures d'écran. » et attends-les ; dès que tu les reçois, rédige directement la fiche complète, sans rien demander d'autre.
+${book.plusieurs ? consignePlusieurs('la fiche complète') : "Si tu ne vois encore aucune image, réponds seulement : « Envoyez-moi vos captures d'écran. » et attends-les ; dès que tu les reçois, rédige directement la fiche complète, sans rien demander d'autre."}
 
 LIVRE
 - Titre : ${book.title || '(inconnu)'}

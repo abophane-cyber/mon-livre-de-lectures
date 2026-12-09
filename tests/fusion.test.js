@@ -64,3 +64,12 @@ test('fiches déjà enregistrées : « Résumé » comme partie ou chapitre est 
   assert.equal(f.chapitre, '');
   assert.equal(fixHeaders({ partie: '', chapitre: 'Résumé des débats', genre: '' }).chapitre, 'Résumé des débats');
 });
+
+test('compte rendu de la suite ajoutée', async () => {
+  const { suiteReport } = await import('../src/fusion.js');
+  const avant = { idees_cles: [{ titre: 'Umwelt' }], personnages: [{ nom: 'Umwelt' }], citations: [] };
+  const reponse = { idees_cles: [{ titre: "L'Umwelt" }, { titre: 'Odorat' }, { titre: 'Vue' }], personnages: [{ nom: 'Umwelt' }], citations: [] };
+  const fusion = { idees_cles: [{ titre: 'Umwelt' }, { titre: 'Odorat' }, { titre: 'Vue' }], personnages: [{ nom: 'Umwelt' }], personnages_titre: 'Notions clés', citations: [] };
+  assert.equal(suiteReport(avant, reponse, fusion, { ajout: 1, deja: 1 }),
+    'Résumé mis à jour pour tout le chapitre. Ajouté : 2 idées clés, 1 référence. Déjà là, non répété : 1 idée clé, 1 notion, 1 référence.');
+});

@@ -1,7 +1,7 @@
 // « Suite du chapitre » : la fiche déjà faite et la réponse de l'IA pour la suite sont réunies en une seule fiche.
 // L'IA renvoie souvent des idées, notions, citations ou références déjà présentes (parfois un peu reformulées) :
 // on les reconnaît pour ne pas les ajouter deux fois. Fonctions pures, testées dans tests/fusion.test.js.
-import { normalize } from './util.js';
+import { normalize, pluralize } from './util.js';
 
 // Petits mots qui ne disent rien du sens (« la », « des », « est »…).
 const VIDES = new Set('le la les l un une des du de d et ou a au aux en dans sur par pour avec sans ce cet cette ces son sa ses leur leurs qui que qu est sont se s ne pas plus il elle ils elles on y the of and to in'.split(' '));
@@ -77,4 +77,31 @@ export function mergeSuite(avant, apres) {
     personnages: mergeItems(avant.personnages, apres.personnages, 'nom', 'role'),
     citations: mergeItems(avant.citations, apres.citations, 'texte', 'commentaire'),
   };
+}
+
+/**
+ * Compte rendu de la suite ajoutée : « Ajouté : 2 idées clés, 1 notion. Déjà là (non répété) : 1 idée clé. »
+ * `biblio` : { ajout, deja } pour les références de la bibliographie du chapitre.
+ */
+export function suiteReport(avant = {}, reponse = {}, fusion = {}, biblio = { ajout: 0, deja: 0 }) {
+  const RUBRIQUES = [
+    ['idees_cles', 'idée clé', 'idées clés'],
+    ['personnages', fusion.personnages_titre === 'Personnages' ? 'personnage' : 'notion', fusion.personnages_titre === 'Personnages' ? 'personnages' : 'notions'],
+    ['citations', 'citation', 'citations'],
+  ];
+  const ajouts = [];
+  const deja = [];
+  for (const [k, un, plusieurs] of RUBRIQUES) {
+    const a = Math.max(0, (fusion[k]?.length || 0) - (avant[k]?.length || 0));
+    const d = Math.max(0, (reponse[k]?.length || 0) - a);
+    if (a) ajouts.push(pluralize(a, un, plusieurs));
+    if (d) deja.push(pluralize(d, un, plusieurs));
+  }
+  if (biblio.ajout > 0) ajouts.push(pluralize(biblio.ajout, 'référence', 'références'));
+  if (biblio.deja > 0) deja.push(pluralize(biblio.deja, 'référence', 'références'));
+  return [
+    `Résumé mis à jour pour tout le chapitre.`,
+    ajouts.length ? `Ajouté : ${ajouts.join(', ')}.` : 'Aucune idée, notion ou référence nouvelle.',
+    deja.length ? `Déjà là, non répété : ${deja.join(', ')}.` : '',
+  ].filter(Boolean).join(' ');
 }
